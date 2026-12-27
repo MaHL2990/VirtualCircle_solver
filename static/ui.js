@@ -44,6 +44,7 @@ function form(){
   d.people.forEach((a,i)=>{
     const el=document.createElement('div');el.className='person'
     el.innerHTML='<b>机体 0'+(i+1)+'</b>'+(d.people.length>1?'<button>移除</button>':'')
+    if(a.name)el.querySelector('b').textContent+=' · '+a.name
     const del=el.querySelector('button')
     if(del)del.onclick=()=>{d.people.splice(i,1);d.count=Math.min(d.count,d.people.length);form()}
     function row(obj,fields,labels){
@@ -197,7 +198,7 @@ function report(){
     $('title').textContent='推荐摆放 · '+r.total+' ★ · '+v.toFixed(2)+' 分'
   }
   lines.push('<div class="stats">'+names.map((t,i)=>'<div class="t'+i+'">'+t+'<b>'+r.best[i]+'</b></div>').join('')+'</div>')
-  for(const a of r.people)lines.push('<p><b>机体 '+(a.index+1)+' · '+coord(a.pos)+'</b>　预计攻击 '+a.attack.toFixed(1)+'　抗压 '+a.pressure.toFixed(1)+'<br>'+a.values.join(' / ')+'　'+(d.people[a.index].highest?d.people[a.index].highest+'最高 ✓':'')+'</p>')
+  for(const a of r.people)lines.push('<p><b class="unitTitle">机体 '+(a.index+1)+' · '+coord(a.pos)+'</b>　预计攻击 '+a.attack.toFixed(1)+'　抗压 '+a.pressure.toFixed(1)+'<br>'+a.values.join(' / ')+'　'+(d.people[a.index].highest?d.people[a.index].highest+'最高 ✓':'')+'</p>')
   const unique=[...new Set(r.traits)]
   lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(unique.join('、')||'无')+'</p><details><summary>查看加成与计分说明</summary>')
   if(d.box==='聚光灯++')lines.push('<p>聚光灯++　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+'　驻场增伤 +'+b.damage+'%</p>')
@@ -206,6 +207,10 @@ function report(){
   if(Object.values(r.cards).some(a=>data.variants[a.code].estimated))lines.push('<p>部分卡牌等级尚无实测面板，使用同类卡的估算比例。</p>')
   lines.push('</details></section>')
   $('report').innerHTML=lines.join('')
+  $('report').querySelectorAll('.unitTitle').forEach((title,i)=>{
+    const name=d.people[r.people[i].index].name
+    if(name)title.textContent+=' · '+name
+  })
   $('legend').textContent+='　·　'+(r.unlock.length?'解锁顺序　'+r.unlock.map(coord).join(' → '):'无需开格')
   $('detail').textContent=''
 }

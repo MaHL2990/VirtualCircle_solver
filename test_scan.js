@@ -3,7 +3,23 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
-const {pattern,stitch}=runInNewContext(readFileSync('static/scan.js','utf8')+'\nCardScan')
+const {pattern,stitch,unitStats,matchFace}=runInNewContext(readFileSync('static/scan.js','utf8')+'\nCardScan')
+
+test('将浮窗主数值按求解器的破招、格挡、会心、闪避顺序填入',()=>{
+  const stats=unitStats([784,655,308,51,879,44,90,128,134])
+  assert.deepEqual({...stats,base:[...stats.base]},{
+    will:784,logic:655,sense:308,attack:51,pressure:879,base:[128,134,44,90]
+  })
+})
+
+test('头像仅在匹配结果明确时预选名称',()=>{
+  const faces=[['甲','0000'],['乙','8888'],['丙','ffff']]
+  assert.equal(matchFace('8887',faces),'乙')
+  assert.equal(matchFace('4444',faces),'')
+  assert.equal(matchFace('8888',[...faces,['丁','8889']]),'')
+  assert.equal(matchFace(null,faces),'')
+  assert.equal(matchFace('8888',[]),'')
+})
 
 test('套用芯盒底纹时保留锁定、开放和禁用状态',()=>{
   assert.equal(pattern('OOTTLSSLX','STLOOTLTS'),'TTOOLSLSX')

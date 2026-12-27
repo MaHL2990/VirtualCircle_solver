@@ -1,5 +1,5 @@
 :root{font:14px/1.55 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:#232539;background:#f1f2f8;--purple:#6347dc;--border:#e3e4ef;--muted:#676b80}
-#importBtn,#applyScan,#brushes .selected{color:white;background:var(--purple);border-color:var(--purple)}
+#importBtn,#applyScan,#applyUnit,#brushes .selected{color:white;background:var(--purple);border-color:var(--purple)}
 #scanDialog{border:none;border-radius:18px;color:inherit;padding:16px 22px 0;width:min(965px,96vw);max-height:96vh;max-width:96vw}
 #scanDialog::backdrop{background:rgb(17 15 45 / 60%)}
 .scanHead,.scanFooter,#brushes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -31,7 +31,21 @@
 #scanCards canvas{width:40px;border-radius:4px}
 .scanFooter{position:sticky;bottom:0;background:white;z-index:1;margin-top:7px;border-top:1px solid var(--border);padding:10px 0}
 .scanFooter label{font-size:14px}
-#applyScan{margin-left:auto;padding:8px 26px}
+#applyScan,#applyUnit{margin-left:auto;padding:8px 26px}
+#scanDialog.unit{width:min(590px,96vw)}
+.unitHead{display:flex;align-items:center;gap:12px}
+.unitHead label{flex:1}
+#unitName{width:100%;margin-top:4px;padding:7px}
+#unitFace:empty{display:none}
+#unitFace canvas{width:64px;border-radius:10px;display:block}
+#unitRows{margin-top:10px}
+#unitRows label{display:grid;grid-template-columns:1fr 3.6fr 1.1fr;gap:8px;align-items:center;padding:3px 0;color:inherit;font-size:14px}
+#unitRows canvas{width:100%;border-radius:5px;background:#393939}
+#unitRows input{margin:0;font:16px Consolas;text-align:center;padding:6px 2px;appearance:textfield}
+#unitRows input::-webkit-inner-spin-button{appearance:none}
+#unitRows input:invalid{background:#fff1ca;border-color:#d8a83c}
+#unitRows label:nth-child(4),#unitRows label:nth-child(6){border-top:1px solid var(--border);margin-top:6px;padding-top:9px}
+#scanUnit{color:var(--purple)}
 @media(max-width:850px){.scanPanel{grid-template-columns:1fr}#scanGrid{max-width:400px;margin:auto}#scanDialog{padding:14px}#scanCards>div{grid-template-columns:36px 1fr 72px 46px}#scanCards canvas{width:36px}#scanCards small{display:none}#scanCards select{font-size:12px}#importBtn{font-size:12px;padding:5px}}
 @media(max-width:540px){#importBtn{order:4}header h1{min-width:130px}}
 *{box-sizing:border-box}

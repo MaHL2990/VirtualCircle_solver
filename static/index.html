@@ -11,6 +11,19 @@
 <div class="scanHead"><h2 id="scanTitle">从芯盒截图导入</h2><button id="pick">选择图片</button><button id="closeScan">取消</button></div>
 <input id="imageFile" type="file" accept="image/*" hidden>
 <div id="scanHint" role="status"></div>
+<form id="unitPreview" hidden>
+  <div class="unitHead">
+    <div id="unitFace"></div>
+    <label>导入到<select id="unitTarget" required></select></label>
+    <label>机体名（选填）<input id="unitName" type="text" maxlength="24" autocomplete="off" placeholder="输入名称以记住头像"></label>
+  </div>
+  <p id="faceHint"></p>
+  <div id="unitRows"></div>
+  <div class="scanFooter">
+    <label><input type="checkbox" id="rememberFace"> 在本浏览器记住头像特征和名称</label>
+    <button id="applyUnit">确认导入</button>
+  </div>
+</form>
 <div id="preview" hidden>
   <div class="scanPanel">
     <div>
@@ -49,7 +62,7 @@
 <button id="pvp">时空杯初始</button>
 </div>
 </section>
-<section><h2>候选机体 <button id="addUnit">＋ 机体</button></h2>
+<section><h2>候选机体 <button id="scanUnit">识别属性</button><button id="addUnit">＋ 机体</button></h2>
 <div id="people"></div><p>填配装前的数值。攻击 40、抗压 400 为暂估，可修改。</p></section>
 <details class="note"><summary>更多设置</summary>
 <label>排序目标<select id="mode"><option value="mix">综合评分（默认）</option><option value="sum">四项拼点合计</option><option value="star">芯盒总星</option><option value="top3">最高三项合计</option><option value="min">最弱项最大</option></select></label>

@@ -1,4 +1,4 @@
-// 在浏览器里读取像素。截图只在本次预览期间存在，保存的是小尺寸图标特征。
+// 在浏览器里读取像素。截图仅用于预览，匹配卡牌和机体时只保存图标或头像特征。
 const CardScan = (() => {
   function canvas(w,h) {
     const c=document.createElement('canvas')
@@ -188,6 +188,106 @@ const CardScan = (() => {
     return null
   }
 
+  // 用格挡盾牌的顶边定位，再按会心、闪避和破招图标复核间距，不依赖窗口或盘面位置。
+  function locateStats(a,w,h){
+    const purple=i=>Math.abs(a[i]-184)<32&&Math.abs(a[i+1]-166)<32&&a[i+2]>195
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      if(!purple(4*(y*w+x)))continue
+      const left=x
+      while(x<w&&purple(4*(y*w+x)))x++
+      const width=x-left,cx=(x+left)/2
+      if(width<9||width>100||purple(4*((y-1)*w+Math.floor(cx))))continue
+      let pink=0,top,bottom
+      for(let j=Math.max(0,y-7*width);j<y-3*width;j++){
+        for(let k=left;k<x;k++){
+          const i=4*(j*w+k)
+          if(a[i]>193&&a[i+1]<130&&a[i+2]>93&&a[i+2]<186){
+            top??=j;bottom=j;pink++
+          }
+        }
+      }
+      if(pink<width*width*.12)continue
+      const cy=(top+bottom+1)/2,s=(y-cy)/124
+      if(Math.abs(width/s-26)>7||cy<455*s||cy+154*s>h||cx+194*s>w)continue
+      let blue=0,yellow=0
+      for(let j=Math.round(cy+30*s);j<cy+108*s;j++)for(let k=left;k<x;k++){
+        const i=4*(j*w+k)
+        if(j<cy+64*s&&a[i]<155&&a[i+1]>143&&a[i+2]>194)blue++
+        if(j>cy+73*s&&a[i]>175&&a[i+1]>175&&a[i+2]<115)yellow++
+      }
+      if(blue>75*s*s&&yellow>70*s*s)return {cx,cy,s}
+    }
+    return null
+  }
+
+  // 只取绿色选框内头像的颜色分布，避开下方战力数字。
+  function selectedFace(src,a,w,h,s){
+    const green=(x,y)=>{
+      const i=4*(y*w+x)
+      return Math.abs(a[i]-160)<46&&a[i+1]>218&&Math.abs(a[i+2]-127)<49
+    }
+    const inset=Math.max(1,Math.round(2*s))
+    for(let y=0;y<h-275*s;y+=Math.max(1,Math.floor(3*s)))for(let x=0;x<w;x++){
+      if(!green(x,y))continue
+      const left=x
+      while(x<w&&green(x,y))x++
+      const size=x-left
+      if(Math.abs(size/s-297)>15||!green(left+inset,Math.round(y+size*.7))||!green(x-1-inset,Math.round(y+size*.7)))continue
+      const face=canvas(150,150),ctx=face.getContext('2d')
+      ctx.drawImage(src,left+size*.04,y+size*.03,size*.92,size*.92,0,0,150,150)
+      const thumb=canvas(12,12),dst=thumb.getContext('2d')
+      dst.imageSmoothingQuality='high'
+      dst.drawImage(face,0,0,150,112,0,0,12,12)
+      const code=Array.from(pixels(thumb).filter((_,i)=>i%4!==3),n=>(n>>4).toString(16)).join('')
+      return {face,code}
+    }
+    return {}
+  }
+
+  // 养成数值位于白色括号内，其他主数值为黄色，绿色加成只保留在预览中。
+  function statNumber(line,training){
+    const a=pixels(line),columns=new Uint8Array(line.width)
+    const ink=training?(r,g,b)=>Math.min(r,g,b)>147&&Math.max(r,g,b)-Math.min(r,g,b)<45:
+      (r,g,b)=>r>148&&g>148&&r-b>20&&g-b>20
+    for(let y=0;y<line.height;y++)for(let x=0;x<line.width;x++){
+      const i=4*(y*line.width+x)
+      if(ink(a[i],a[i+1],a[i+2]))columns[x]++
+    }
+    const parts=[]
+    for(let x=0;x<columns.length;x++){
+      if(!columns[x])continue
+      const start=x
+      while(columns[x])x++
+      if(x-start>=3)parts.push([start,x-start])
+    }
+    if(training){parts.shift();parts.pop()}
+    if(!parts.length||parts.length>4)return null
+    let value=''
+    for(const [x,w] of parts){
+      if(w<5||w>18)return null
+      const mask=glyph(crop(line,x,0,w,line.height),ink,16)
+      const hit=readText(mask,[...'0123456789'],['30px Arial','30px "Microsoft YaHei"','30px sans-serif'],16)
+      if(!(hit.loss<.29&&hit.gap>.012))return null
+      value+=hit.name
+    }
+    return Number(value)
+  }
+
+  function unit(src){
+    const w=src.width,h=src.height,c=canvas(w,h)
+    c.getContext('2d').drawImage(src,0,0)
+    const a=pixels(c),pos=locateStats(a,w,h)
+    if(!pos)return null
+    const {cx,cy,s}=pos
+    const rows=[-421,-383,-345,-231,-193,-1,45,91,137].map((dy,i)=>{
+      const line=canvas(310,36)
+      line.getContext('2d').drawImage(src,cx-24*s,cy+(dy-18)*s,310*s,36*s,0,0,310,36)
+      const start=i<3?128:i<5?94:137
+      return {line,value:statNumber(crop(line,start,0,i<3?145:108,36),i<3)}
+    })
+    return {rows,...selectedFace(src,a,w,h,s)}
+  }
+
   function analyze(src,names,templates,learned,previous='',boxes=[]){
     const box=locate(src),c=normalize(src,box)
     const title=glyph(crop(c,205,32,170,43),(r,g,b)=>Math.min(r,g,b)>188)
@@ -285,5 +385,15 @@ const CardScan = (() => {
     }
     return match
   }
-  return {analyze,diff,label,stitch,pattern}
+  // 机体属性浮窗与求解器使用的四项顺序不同。
+  function unitStats([will,logic,sense,attack,pressure,critical,dodge,breakthrough,block]){
+    return {will,logic,sense,attack,pressure,base:[breakthrough,block,critical,dodge]}
+  }
+  function matchFace(code,faces){
+    if(!code)return ''
+    const hits=faces.map(([name,saved])=>({name,d:diff(code,saved)})).sort((a,b)=>a.d-b.d)
+    if(!hits.length||hits[0].d>.065||hits[1]&&hits[1].d-hits[0].d<.025)return ''
+    return hits[0].name
+  }
+  return {analyze,diff,label,stitch,pattern,unit,unitStats,matchFace}
 })()

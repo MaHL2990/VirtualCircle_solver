@@ -1,18 +1,26 @@
 ;(() => {
   const dlg=$('scanDialog'), memoryKey='xuhuan.icons.v1'
-  let draft, groups, lastScan, learned=[], pen='T', seq=0
+  let draft, groups, lastScan, learned=[], pen='T', seq=0, unitOnly=false
   try { learned=JSON.parse(localStorage.getItem(memoryKey)||'[]') } catch {}
-  const intro='在页面按 Ctrl + V 粘贴，或选择图片。请保留顶部黄色星数栏、完整芯盒和右侧卡栏。图片仅在浏览器内识别。'
+  const intro='按 Ctrl + V 粘贴或选择图片。芯盒截图请保留黄色星数栏、完整芯盒和右侧卡栏。机体截图请完整显示属性浮窗。图片仅在浏览器内识别。'
   function openDialog(msg) {
+    dlg.classList.toggle('unit',unitOnly)
+    $('scanTitle').textContent=unitOnly?'识别本回合机体属性':'从截图导入'
     $('scanHint').textContent=msg
     $('preview').hidden=true
+    $('unitPreview').hidden=true
     if(!dlg.open)dlg.showModal()
   }
   $('importBtn').onclick=()=>openDialog(intro)
+  $('scanUnit').onclick=()=>{
+    unitOnly=true
+    openDialog('在「更换机体」中打开一台机体的属性浮窗，保留三组属性与左侧彩色图标。按 Ctrl + V 粘贴或选择图片，保留绿色选框还可匹配头像。')
+  }
   $('pick').onclick=()=>$('imageFile').click()
   $('closeScan').onclick=()=>dlg.close()
   dlg.onclose=()=>{
-    seq++;draft=null;groups=null
+    seq++;draft=null;groups=null;unitOnly=false
+    $('unitFace').replaceChildren();$('unitRows').replaceChildren()
     $('scanGrid').replaceChildren();$('scanCards').replaceChildren()
   }
   $('imageFile').onchange=e=>{
@@ -40,11 +48,16 @@
 
   async function scan(file) {
     const ticket=++seq
-    openDialog('正在识别盘面和可见卡牌…')
+    openDialog('正在识别截图…')
     try{
       if(!data?.cards)throw Error('网页还在加载中，请稍后再粘贴一次。')
-      const [image,templates]=await Promise.all([createImageBitmap(file),loadTemplates()])
+      const image=await createImageBitmap(file)
       try{
+        if(ticket!==seq)return
+        const unit=CardScan.unit(image)
+        if(unit){previewUnit(unit);return}
+        if(unitOnly)throw Error('未找到完整属性浮窗。请保留养成属性到格挡这一段和四个彩色图标，尽量使用原图。')
+        const templates=await loadTemplates()
         if(ticket!==seq)return
         const previous=example&&d.grid===data.sample.grid?'':d.grid
         const boxes=Object.keys(data.boxes).filter(k=>data.boxes[k].pve)
@@ -72,6 +85,57 @@
       openDialog(err.name==='Error'?err.message:err.name==='InvalidStateError'?
         '图片解码失败，请重新截图或选择 PNG、JPEG 文件。':'导入失败，请刷新页面或重启配装服务后再试。')
     }
+  }
+  const faceKey='xuhuan.faces.v1'
+  let faces=[]
+  try{faces=JSON.parse(localStorage.getItem(faceKey)||'[]')}catch{}
+  function previewUnit(unit){
+    unitOnly=true
+    draft=unit
+    openDialog('仅导入所选机体的本回合主数值。请核对并补齐空项，绿色加成仅供对照。')
+    $('unitPreview').hidden=false
+    $('unitFace').replaceChildren()
+    if(unit.face)$('unitFace').append(unit.face)
+    const match=CardScan.matchFace(unit.code,faces)
+    $('faceHint').textContent=match?'头像近似「'+match+'」，请核对名称和导入位置。':
+      unit.face?'没有可靠匹配。填写机体名后，可在下次识别时匹配头像。':'未检测到绿色头像选框，请手动选择机体。'
+    const target=$('unitTarget'),name=$('unitName'),remember=$('rememberFace')
+    target.replaceChildren(new Option('请选择机体',''))
+    d.people.forEach((a,i)=>target.add(new Option('机体 0'+(i+1)+(a.name?' · '+a.name:''),i)))
+    if(d.people.length<3)target.add(new Option('＋ 新增机体',d.people.length))
+    const found=match?d.people.findIndex(a=>a.name===match):-1
+    if(found>=0)target.value=found
+    else if(d.people.length===1&&!d.people[0].name)target.value='0'
+    else if(match&&d.people.length<3)target.value=d.people.length
+    name.value=match
+    remember.checked=!!unit.code
+    remember.disabled=!unit.code
+    let edited=false
+    name.oninput=()=>{edited=true}
+    target.onchange=()=>{if(!match&&!edited)name.value=d.people[target.value]?.name||''}
+    const labels=['意志','逻辑','感知','攻击','抗压','会心','闪避','破招','格挡']
+    $('unitRows').replaceChildren()
+    unit.rows.forEach(({line,value},i)=>{
+      const label=document.createElement('label'),input=document.createElement('input')
+      input.type='number';input.min=0;input.max=9999;input.required=true;input.value=value??''
+      label.append(labels[i],line,input)
+      $('unitRows').append(label)
+    })
+  }
+  $('unitPreview').onsubmit=e=>{
+    e.preventDefault()
+    if($('unitPreview').hidden)return
+    const i=Number($('unitTarget').value),name=$('unitName').value.trim()
+    const values=Array.from($('unitRows').querySelectorAll('input'),input=>input.valueAsNumber)
+    if(i===d.people.length)d.people.push(fresh())
+    Object.assign(d.people[i],CardScan.unitStats(values),{name})
+    if(name&&draft.code&&$('rememberFace').checked){
+      faces=faces.filter(([k,v])=>k!==name&&v!==draft.code)
+      faces.unshift([name,draft.code])
+      try{localStorage.setItem(faceKey,JSON.stringify(faces))}catch{console.warn('Could not save face features')}
+    }
+    dlg.close();form()
+    status('已更新机体 0'+(i+1)+(name?' · '+name:'')+' 的本回合属性。'+(example?'芯盒和持卡仍沿用当前演示配置。':''))
   }
   function applyPattern(){
     const name=$('scanBox').value
