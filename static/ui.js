@@ -259,8 +259,10 @@ async function init(){
   }
   for(const id of keys)$(id).oninput=()=>{
     d[id]=['box','mode'].includes(id)?$(id).value:Number($(id).value)
+    const initial=id==='box'&&data.boxes[d.box].pve
+    if(initial)d.grid=initial
     changed(id!=='mode')
-    if(id==='box'&&data.boxes[d.box].pve)status('已切换芯盒规则，保留当前盘面。可仅套底纹或载入初始盘面。')
+    if(initial)status('已载入「'+d.box+'」联赛初始盘面。请核对剩余解锁次数。')
     if(cache[d.mode]){r=cache[d.mode];report()}
   }
   $('toggle').onclick=()=>{editing=!editing;$('detail').textContent='';if(editing)draw();else report()}
