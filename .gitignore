@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+
+# 本机资料、截图样本与发布产物
+/local/
+/心得卡效果.md
+/static/icons.json
+/dist/
+.env

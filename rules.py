@@ -1,0 +1,346 @@
+"""芯盒几何、数据检查、按实盘逐卡结算。格子以 A1=0 开始，按行排列。"""
+
+import json
+from collections import Counter
+from pathlib import Path
+
+TYPES = ["破招", "格挡", "会心", "闪避"]
+CELLS = range(36)
+LABEL = ["ABCDEF"[p % 6] + str(p // 6 + 1) for p in CELLS]
+ROW = [[q for q in CELLS if q != p and q // 6 == p // 6] for p in CELLS]
+COL = [[q for q in CELLS if q != p and q % 6 == p % 6] for p in CELLS]
+N4, N8, BLOCK = [], [], {}
+for p in CELLS:
+    y, x = divmod(p, 6)
+    N4.append([q for q in CELLS if abs(q // 6 - y) + abs(q % 6 - x) == 1])
+    N8.append([q for q in CELLS if q != p and max(abs(q // 6 - y), abs(q % 6 - x)) == 1])
+    if x < 5 and y < 5:
+        BLOCK[p] = {p, p + 1, p + 6, p + 7}
+
+
+# 卡名用于判断联动，库存键用于区分同名卡的不同等级。
+def variants():
+    table = {}
+    cards = json.loads(Path(__file__).with_name("cards.json").read_text(encoding="utf-8"))
+    for name, src in cards.items():
+        # 百分比按十分之一个百分点结算。缺失等级沿用最高已知等级的属性种类。
+        known = {int(k): v for k, v in src["bonuses"].items()}
+        base = max(known)
+        placement = "；".join(
+            f"{p['when']}，{p.get('target', '自身')} +{p['stars']}★" for p in src["placement"]
+        )
+        for level in (1, 2, 3):
+            buffs = {}
+            defensive = src["kind"] in ("格挡", "闪避")
+            for key, pct in known.get(level, known[base]).items():
+                value = round(pct * 10)
+                if level in known:
+                    buffs[key] = value
+                elif key == "攻击":
+                    buffs[key] = ((21, 32, 42) if defensive else (28, 43, 57))[level - 1]
+                elif key == "抗压":
+                    buffs[key] = ((38, 57, 76) if defensive else (29, 43, 57))[level - 1]
+                else:
+                    buffs[key] = round(value * (level + 1) / (base + 1))
+            code = name if level == 1 else f"{name}@{level}"
+            table[code] = dict(
+                kind=src["kind"],
+                name=name,
+                level=level,
+                bonuses=buffs,
+                rule=f"入盘 +{level}★；{placement}。",
+                trait=src["trait"],
+                estimated=level not in known,
+            )
+    return table
+
+
+VARIANTS = variants()
+CARDS = {k: c for k, c in VARIANTS.items() if c["level"] == 1}
+WEIGHTS = {"top3": 50, "min": 10, "attack": 15, "pressure": 15, "traits": 10}
+
+
+def rating(metrics, reference):
+    # 以万分之一分为单位，求解器和独立结算使用相同的四舍五入方式。
+    return {
+        key: (metrics[key] * weight * 10000 + reference[key] // 2) // reference[key]
+        if reference[key]
+        else 0
+        for key, weight in WEIGHTS.items()
+    }
+
+
+# 开放、开放特殊、锁定、锁定特殊、禁用
+SAMPLE = dict(
+    grid="LLSLLLLLOOLLOOOOOSTOOOOLLLOOLLLLLSLL",
+    budget=2,
+    box="聚光灯++",
+    logic=318,
+    count=1,
+    mode="mix",
+    seconds=4,
+    people=[dict(logic=300, will=400, sense=500, base=[0] * 4, attack=40, pressure=400, highest="")],
+    stock={
+        "直觉闪身": [2, 15],
+        "痛击弱点": [1, 20],
+        "限流": [1, 25],
+        "意志轰炸": [1, 15],
+        "年功序列": [1, 20],
+        "洞察要害": [1, 15],
+        "摸头闪避": [1, 20],
+    },
+    required=[],
+)
+# 仅记录能够读到的格子和星数，不从图标反推卡名。
+OBSERVED = {"C2": 5, "D2": 5, "B3": 8, "B4": 4, "E3": 6, "E4": 10, "C5": 4, "D5": 7}
+
+
+def box_bonus(box, total, n):
+    if box != "聚光灯++":
+        return dict(attack=0, pressure=0, live=0, damage=0)
+    factor = 2 if n == 1 else 1
+    return dict(
+        attack=total * factor,
+        pressure=15 * total * factor,
+        live=30 * total + 30 * max(0, total - 50),
+        damage=total / 10 if n == 1 else 0,
+    )
+
+
+def check(ok, msg="输入数据格式有误"):
+    if not ok:
+        raise ValueError(msg)
+
+
+def validate(d):
+    def num(v, hi=9999):
+        return type(v) is int and 0 <= v <= hi
+
+    check(
+        isinstance(d, dict)
+        and isinstance(d["grid"], str)
+        and len(d["grid"]) == 36
+        and set(d["grid"]) <= set("OTLSX"),
+        "请设置 6×6 芯盒",
+    )
+    check(d["box"] in ("聚光灯++", "通用"))
+    check(num(d["budget"], 36) and num(d["seconds"], 120) and d["seconds"] >= 1)
+    check(d["mode"] in ("star", "sum", "top3", "min", "mix"))
+    check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= 3)
+    check(num(d["count"], len(d["people"])), "固定上阵数不能超过候选机体数")
+    for a in d["people"]:
+        check(all(num(a[k]) for k in ("logic", "will", "sense")))
+        check(
+            all(num(a.get(k, 400)) for k in ("attack", "pressure")), "请填写 0 至 9999 的基础攻击和抗压"
+        )
+        check(a.get("highest", "") in [""] + TYPES, "技能要求无效")
+        check(isinstance(a["base"], list) and len(a["base"]) == 4 and all(num(x) for x in a["base"]))
+    check(isinstance(d["stock"], dict))
+    for name, (n, cap) in d["stock"].items():
+        check(
+            name in VARIANTS and num(n, 32) and n and num(cap, 99) and cap, "请检查卡名、数量和星数上限"
+        )
+    check(
+        isinstance(d["required"], list)
+        and all(
+            k in CARDS and CARDS[k]["trait"] and any(VARIANTS[c]["name"] == k for c in d["stock"])
+            for k in d["required"]
+        ),
+        "必选特性必须属于持有的特性卡",
+    )
+
+
+def open_cells(d):
+    return {p for p, c in enumerate(d["grid"]) if c in "OT"}
+
+
+def order(d, extra):
+    opened, todo, result = open_cells(d), set(extra), []
+    check(len(todo) <= d["budget"] and all(d["grid"][p] in "LS" for p in todo), "解锁格子无效")
+    while todo:
+        p = next((p for p in sorted(todo) if opened.intersection(N4[p])), None)
+        check(p is not None, "解锁路径不连通")
+        result.append(p)
+        opened.add(p)
+        todo.remove(p)
+    return result
+
+
+def score(d, units, placed, extra):
+    """独立按实际摆放结算，用于复核求解结果。"""
+    unlock = order(d, extra)
+    available = open_cells(d) | set(unlock)
+    check(1 <= len(units) <= 3 and d["count"] in (0, len(units)), "机体数量不符")
+    for i, p in units.items():
+        check(0 <= i < len(d["people"]) and p in BLOCK and BLOCK[p] <= available, "机体位置无效")
+        available -= BLOCK[p]
+    check(placed.keys() <= available, "卡牌位置无效")
+    for name, qty in Counter(placed.values()).items():
+        check(name in d["stock"] and qty <= d["stock"][name][0], "超出持卡数")
+    team = {i: d["people"][i] for i in units}
+    sense = sum(a["sense"] for a in team.values())
+    adjacent = {p: [i for i, q in units.items() if BLOCK[q].intersection(N4[p])] for p in placed}
+    sources = {p: {} for p in placed}
+    kind = {p: VARIANTS[k]["kind"] for p, k in placed.items()}
+    for p, code in placed.items():
+        card = VARIANTS[code]
+        name = card["name"]
+
+        def give(amount, targets=None, label=None):
+            if amount:
+                for j in [p] if targets is None else targets:
+                    key = label or (LABEL[p] + name)
+                    sources[j][key] = sources[j].get(key, 0) + amount
+
+        def matching(cells, t=None):
+            return [q for q in cells if q in placed and (not t or kind[q] == t)]
+
+        near = adjacent[p]
+        l, w, s = [max((team[i][k] for i in near), default=0) for k in ("logic", "will", "sense")]
+        same = matching(N4[p], kind[p])
+        a, around = matching(N4[p]), matching(N8[p])
+        give(card["level"], label="入盘")
+        if d["box"] == "聚光灯++":
+            give(sum(team[i]["will"] // 200 for i in near), label="星光引力")
+        match name:
+            case "暴言":
+                give(2 + 2 * len(a))
+                give(l // 350, [p] + same)
+            case "痛击弱点":
+                give(4 * bool(same) + 2 * (w >= 300))
+            case "意志轰炸" | "逻辑走位" | "洞察要害" | "钢铁意志":
+                give(2 * bool(near))
+            case "直觉闪身" | "意志武器":
+                give(1, [p] + same)
+            case "磨刀石" | "狮子防守" | "精准格挡":
+                if same:
+                    give(1, [p] + same)
+                give(
+                    {"磨刀石": 2 * (w >= 100), "狮子防守": 4 * (l >= 300), "精准格挡": 2 * (l >= 100)}[
+                        name
+                    ]
+                )
+            case "无法选中":
+                give(2 * bool(near) + 4 * (not a))
+            case "会心一击":
+                give(3 * bool(near) + 3 * (w >= 300))
+            case "心眼":
+                give(4 * bool(matching(COL[p], "会心")) + 2 * (w >= 100))
+            case "提前待机":
+                give(4 * bool(near) + l // 300)
+            case "年功序列":
+                if near:
+                    give(1, matching(placed, "破招"))
+                give((sense >= 600) + (sense >= 1500), placed)
+            case "连吃带拿" | "联动":
+                if matching(N8[p], kind[p]):
+                    give(2 if name == "连吃带拿" else 3, [p] + around)
+                give(2 + sense // 700 if name == "连吃带拿" else 2 * bool(near))
+            case "灵活走位":
+                give(4 * (not matching(COL[p])) + 2 * (s >= 200))
+            case "钓鱼":
+                give(4 * (not same) + w // 350)
+            case "抱头蹲防":
+                give(2 + 3 * (l >= 400), [p] + same)
+            case "鲸落":
+                give(2, [p] + around)
+                give(s // 500, [p] + matching(N8[p], "破招"))
+            case "贴贴":
+                give((8 if len(near) >= 2 else 3 * bool(near)) + s // 400)
+            case "记仇":
+                give(5 * bool(matching(ROW[p], kind[p])))
+            case "全面戒备":
+                give(3 * bool(near) + 3 * (l >= 300))
+            case "逻辑瞄准" | "感知防线" | "意志避险":
+                give(3 * bool(matching(ROW[p], kind[p])))
+            case "意念合一":
+                give(2 * bool(near) + 3 * (len(near) >= 2))
+            case "全防住了":
+                give(4 * bool(matching(ROW[p], "格挡")) + 2 * (l >= 200))
+            case "摸头闪避":
+                give(3 * bool(near) + 2 * (s >= 120))
+            case "心之壁":
+                give(2, matching([p] + ROW[p]))
+                give(3 * (w >= 480), matching([p] + ROW[p], "格挡"))
+            case "中门对狙":
+                give(2, matching([p] + COL[p]))
+                give(sense // 800, matching([p] + ROW[p], "破招"))
+            case "限流":
+                column = matching([p] + COL[p])
+                if len(column) == 2:
+                    give(3, column)
+                give(sense // 400)
+            case _:
+                raise ValueError("缺少摆放规则 " + name)
+    cards, traits = {}, []
+    for p, code in placed.items():
+        card = VARIANTS[code]
+        name = card["name"]
+        raw = sum(sources[p].values())
+        star = min(raw, d["stock"][code][1])
+        active = bool(d["grid"][p] in "TS" and CARDS[name]["trait"] and adjacent[p])
+        if active:
+            traits.append(name)
+        cards[p] = dict(
+            name=name,
+            code=code,
+            star=star,
+            lost=raw - star,
+            sources=sources[p],
+            near=adjacent[p],
+            active=active,
+        )
+    check(set(d["required"]) <= set(traits), "必选特性没有激活")
+    total = 3 * len(units) + sum(c["star"] for c in cards.values())
+    bonus = box_bonus(d["box"], total, len(units))
+    people = []
+    stats = {"attack": 0, "pressure": 0}
+    for i, p in units.items():
+        hits = [q for q in placed if i in adjacent[q]]
+        buffs = Counter()
+        for q in hits:
+            buffs.update(VARIANTS[placed[q]]["bonuses"])
+        # 百分比先作用于基础面板，再加芯盒固定值。保留千分之一点。
+        panel = {}
+        for field, label in (("attack", "攻击"), ("pressure", "抗压")):
+            raw = (
+                team[i].get(field, 40 if field == "attack" else 400) * (1000 + buffs[label])
+                + 1000 * bonus[field]
+            )
+            stats[field] += raw
+            panel[field] = raw / 1000
+        values = [
+            base + total * sum(kind[q] == t for q in hits) for t, base in zip(TYPES, team[i]["base"])
+        ]
+        required = team[i].get("highest")
+        if required:
+            j = TYPES.index(required)
+            check(all(values[j] > v for t, v in enumerate(values) if t != j), "技能要求未满足")
+        people.append(
+            dict(index=i, **panel, pos=p, values=values, buffs={k: v / 10 for k, v in buffs.items()})
+        )
+    best = [max(vals) for vals in zip(*(a["values"] for a in people))]
+    metrics = dict(
+        top3=sum(best) - min(best),
+        min=min(best),
+        traits=len(set(traits)),
+        **{k: v // len(units) for k, v in stats.items()},
+    )
+    values = dict(
+        sum=sum(best),
+        min=min(best),
+        star=total,
+        top3=sum(best) - min(best),
+    )
+    return dict(
+        total=total,
+        people=people,
+        cards=cards,
+        unlock=unlock,
+        best=best,
+        metrics=metrics,
+        logic=sum(a["logic"] for a in team.values()),
+        bonus=bonus,
+        values=values,
+        traits=traits,
+    )

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>虚环 · 心得卡配装（非官方）</title>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<header><div class="logo">✦</div><h1>虚环 <em>/</em> 心得卡配装 <small>非官方</small></h1><span id="saved"></span><button id="importBtn">识别截图　Ctrl + V</button><button id="demo">载入演示</button><button id="reset">新对局</button></header>
+<dialog id="scanDialog" aria-labelledby="scanTitle">
+<div class="scanHead"><h2 id="scanTitle">从芯盒截图导入</h2><button id="pick">选择图片</button><button id="closeScan">取消</button></div>
+<input id="imageFile" type="file" accept="image/*" hidden>
+<div id="scanHint" role="status"></div>
+<div id="preview" hidden>
+  <div class="scanPanel">
+    <div>
+      <h2 id="gridCount"></h2>
+      <div id="scanGrid"></div>
+      <div id="brushes"></div>
+      <p>选择笔刷后点格子修正。绿色为开放，✦ 为特殊，? 表示机体遮挡，沿用已有底纹。</p>
+      <div class="row"><b>剩余解锁</b><input type="number" id="scanBudget" min="0" max="36"><span id="budgetHint"></span></div>
+    </div>
+    <div>
+      <h2 id="scanCount"></h2>
+      <div id="scanCards"></div>
+      <p>同名卡按可见张数合计。可改卡名、上限和数量，数量为 0 时忽略。漏掉的卡也能在导入后补录。</p>
+    </div>
+  </div>
+  <p id="mergeHint"></p>
+  <div class="scanFooter">
+    <label><input type="checkbox" id="replaceStock"> 仅保留本图卡牌，覆盖现有库存</label>
+    <label><input type="checkbox" id="remember" checked> 记住图标</label>
+    <button id="applyScan">确认导入</button>
+  </div>
+</div>
+</dialog>
+<main>
+<aside>
+<section><h2>芯盒设置</h2>
+<div class="line"><label>芯盒<select id="box"><option>聚光灯++</option><option>通用</option></select></label>
+<label>剩余解锁<input id="budget" type="number" min="0" max="36"></label></div>
+<div class="line"><label>上阵数量<select id="count"></select></label>
+<label>芯盒逻辑<output id="logic"></output></label></div>
+</section>
+<section><h2>候选机体 <button id="addUnit">＋ 机体</button></h2>
+<div id="people"></div><p>填配装前的数值。攻击 40、抗压 400 为暂估，可修改。</p></section>
+<details class="note"><summary>更多设置</summary>
+<label>排序目标<select id="mode"><option value="mix">综合评分（默认）</option><option value="sum">四项拼点合计</option><option value="star">芯盒总星</option><option value="top3">最高三项合计</option><option value="min">最弱项最大</option></select></label>
+<p id="explain"></p>
+<label>搜索秒数（1–120）<input id="seconds" type="number" min="1" max="120"></label>
+</details>
+</aside>
+<div class="center">
+<section class="boardpanel">
+<h2><span id="title">编辑芯盒</span><button id="toggle" hidden>编辑格子</button></h2>
+<div id="tools"></div>
+<div id="board"></div>
+<div class="legend" id="legend"></div>
+<div id="detail"></div>
+</section>
+<div class="actions"><button id="solve">计算推荐摆法</button><button id="accept" disabled>沿用解锁</button></div>
+<div id="status" role="status"></div>
+<div id="report"></div>
+</div>
+<aside class="inventory">
+<section><h2>持有心得卡 <span id="qty"></span></h2>
+<div class="line"><label>选择卡牌<select id="choose"></select></label>
+<label>上限<select id="cap"><option value="15">绿 15</option><option value="20">蓝 20</option><option value="25">紫 25</option></select></label><button id="add">＋</button></div>
+<details><summary>查看选中卡牌</summary><p id="cardInfo"></p></details>
+<div id="stock"></div>
+<p>新卡默认 1 级。修改等级只移动一张。标有 ≈ 的数值为估算。</p>
+</section>
+<details class="note"><summary>规则假设与使用说明</summary><p>顶部总星等于有效卡星加每机体 3 星。每张相邻卡给对应拼点加全盘总星，同类暂按叠加。只计上阵者感知。多名相邻者的星光引力分别叠加，心之壁的同行包含自身，限流计入本卡。</p><p>芯盒逻辑取上阵机体之和。特性按不同名称计分，战斗特性数值仅供参考。通用芯盒仅计算卡牌和机体星数。</p><p>浏览器自动保存配置。解锁结果只作建议，在游戏中解锁后点「沿用解锁」。</p></details>
+<details class="note"><summary>免责声明</summary>
+<p>本工具由玩家独立开发，未经《虚环》项目组或腾讯官方背书。游戏名称、商标及相关内容的权利归各权利人所有。</p>
+<p>数据由玩家在「满月回」测试期间整理，部分为估算。识别和求解结果仅供参考，请以游戏内实际显示为准。</p>
+<p>截图仅在浏览器内处理，工具不连接或操作游戏客户端。请遵守游戏协议和测试规则。</p>
+</details>
+</aside>
+</main>
+<script src="static/ui.js"></script>
+<script src="static/scan.js"></script>
+<script src="static/import.js"></script>
+</body></html>

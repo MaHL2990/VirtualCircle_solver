@@ -1,0 +1,669 @@
+"""用布尔变量表示位置，整数变量表示星数。用独立结算器核对最终解。"""
+
+import random
+from itertools import combinations
+import time
+from collections import defaultdict
+from rules import (
+    BLOCK,
+    VARIANTS,
+    WEIGHTS,
+    rating,
+    N4,
+    N8,
+    ROW,
+    COL,
+    TYPES,
+    open_cells,
+    order,
+    score,
+    validate,
+    check,
+)
+
+
+def trim(d, result):
+    """只删除不影响机体、卡牌及解锁路径的空格。"""
+    occupied = set(result["cards"])
+    for a in result["people"]:
+        occupied.update(BLOCK[a["pos"]])
+    for p in reversed(result["unlock"][:]):
+        if p not in occupied:
+            try:
+                result["unlock"] = order(d, set(result["unlock"]) - {p})
+            except ValueError:
+                continue
+    return result
+
+
+def upper_stars(d):
+    """把每张卡能向全盘提供的星分别取最大值，忽略互斥的位置条件，得到保守上界。"""
+    team, stock = d["people"], d["stock"]
+    size = d["count"] or len(team)
+    logic, will, sense = [max(a[k] for a in team) for k in ("logic", "will", "sense")]
+    total = sum(sorted((a["sense"] for a in team), reverse=True)[:size])
+    qty = {t: sum(n for k, (n, _) in stock.items() if VARIANTS[k]["kind"] == t) for t in TYPES}
+    cards = min(32, sum(qty.values()))
+    ceiling = 3 * size
+    ring_loss = 0
+    if d["box"] == "聚光灯++":
+        ceiling += min(8, cards) * sum(sorted((a["will"] // 200 for a in team), reverse=True)[:size])
+    for code, (n, _) in stock.items():
+        k = VARIANTS[code]["name"]
+        same = qty[VARIANTS[code]["kind"]]
+        # 单机体外围八格形成四对，若所有卡都贴机体，每张最多只有一张四邻卡。
+        if k in ("直觉闪身", "意志武器"):
+            ring_loss += n * max(0, min(5, same) - 2)
+        # 基础星之外，按发出加星的卡统计，每份联动只统计一次。
+        bonus = {
+            "暴言": 10 + min(5, same) * (logic // 350),
+            "痛击弱点": 4 * (same > 1) + 2 * (will >= 300),
+            "直觉闪身": min(5, same),
+            "意志武器": min(5, same),
+            "磨刀石": min(5, same) + 2 * (will >= 100),
+            "狮子防守": min(5, same) + 4 * (logic >= 300),
+            "精准格挡": min(5, same) + 2 * (logic >= 100),
+            "无法选中": 6,
+            "会心一击": 3 + 3 * (will >= 300),
+            "心眼": 4 * (same > 1) + 2 * (will >= 100),
+            "提前待机": 4 + logic // 300,
+            "年功序列": same + cards * ((total >= 600) + (total >= 1500)),
+            "连吃带拿": 2 + total // 700 + 2 * min(9, cards) * (same > 1),
+            "灵活走位": 4 + 2 * (sense >= 200),
+            "钓鱼": 4 + will // 350,
+            "抱头蹲防": min(5, same) * (2 + 3 * (logic >= 400)),
+            "鲸落": 2 * min(9, cards) + min(9, same) * (sense // 500),
+            "贴贴": (8 if size > 1 else 3) + sense // 400,
+            "联动": 2 + 3 * min(9, cards) * (same > 1),
+            "逻辑瞄准": 3,
+            "意志避险": 3,
+            "记仇": 5,
+            "全面戒备": 3 + 3 * (logic >= 300),
+            "感知防线": 3,
+            "意念合一": 2 + 3 * (size > 1),
+            "全防住了": 4 + 2 * (logic >= 200),
+            "摸头闪避": 3 + 2 * (sense >= 120),
+            "心之壁": 2 * min(6, cards) + 3 * min(6, same) * (will >= 480),
+            "中门对狙": 2 * min(6, cards) + (total // 800) * min(6, same),
+            "限流": 6 + total // 400,
+            "意志轰炸": 2,
+            "逻辑走位": 2,
+            "钢铁意志": 2,
+            "洞察要害": 2,
+        }[k]
+        ceiling += n * (VARIANTS[code]["level"] + bonus)
+    if size == 1 and cards <= 8 and d["box"] == "聚光灯++":
+        # 有卡离开外围或未上场时，至少损失一份星光引力。
+        ceiling -= min(ring_loss, will // 200)
+    return ceiling
+
+
+def seed(d, pool_results, *, rng=None, deadline=None):
+    """用几轮合法的试摆和交换提供初始下界，避免大盘限时搜索时没有结果。"""
+    if rng is None:
+        rng = random.Random(42)
+    best, key = None, d["mode"]
+    mixing = key == "mix"
+    reference = dict.fromkeys(WEIGHTS, 0)
+
+    def rank(r):
+        if not r:
+            return -1
+        if not mixing:
+            return r["values"][key]
+        return sum(rating(r["metrics"], reference).values())
+
+    # 部分试摆先向特殊格集中的位置扩展，剩余试摆保留随机性。
+    anchors = []
+    for p, block in BLOCK.items():
+        ring = {q for x in block for q in N4[x]} - block
+        if any(d["grid"][q] == "X" for q in block):
+            continue
+        value = sum(1 + 2 * (d["grid"][q] in "TS") for q in ring if d["grid"][q] != "X")
+        anchors.append((value, p, ring))
+    anchors.sort(reverse=True)
+
+    pool = [k for k, (n, _) in d["stock"].items() for _ in range(n)]
+    for attempt in range(54 if mixing else 35):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
+        focus = (
+            anchors[attempt % min(4, len(anchors)) if attempt % 2 else 0]
+            if anchors and attempt % 3
+            else None
+        )
+        avail, extra = open_cells(d), []
+        for _ in range(d["budget"]):
+            options = sorted(
+                {q for p in avail for q in N4[p] if q not in avail and d["grid"][q] in "LS"}
+            )
+            if not options:
+                break
+            if focus:
+                _, root, ring = focus
+                rng.shuffle(options)
+                pos = min(options, key=lambda q: 0 if q in BLOCK[root] else 1 if q in ring else 2)
+            else:
+                pos = rng.choice(options)
+            avail.add(pos)
+            extra.append(pos)
+        n = d["count"] or attempt % len(d["people"]) + 1
+        units = {}
+        for i in rng.sample(range(len(d["people"])), n):
+            valid = [p for p, b in BLOCK.items() if b <= avail]
+            if not valid:
+                break
+            p = focus[1] if focus and focus[1] in valid else rng.choice(valid)
+            units[i] = p
+            avail -= BLOCK[p]
+        if len(units) != n:
+            continue
+        near = {q for p in units.values() for x in BLOCK[p] for q in N4[x]}
+        cells, names = list(avail), pool.copy()
+        rng.shuffle(cells)
+        rng.shuffle(names)
+        cells.sort(key=lambda q: (q not in near, d["grid"][q] not in "TS"))
+        names.sort(
+            key=lambda k: (
+                VARIANTS[k]["name"] not in d["required"],
+                not bool(VARIANTS[k]["trait"]) if attempt % 2 else False,
+            )
+        )
+        layout = dict(zip(cells, names))
+        current = None
+        for turn in range(21 if mixing else 8):
+            trial = layout.copy()
+            if turn and len(cells) > 1:
+                a, b = rng.sample(cells, 2)
+                if len(names) > len(layout) and turn % 4 == 0 and a in trial:
+                    remaining = names.copy()
+                    for value in trial.values():
+                        remaining.remove(value)
+                    trial[a] = rng.choice(remaining)
+                else:
+                    trial = {b if p == a else a if p == b else p: k for p, k in trial.items()}
+            try:
+                result = score(d, units, trial, extra)
+            except ValueError:
+                continue
+            if mixing:
+                for k, v in result["metrics"].items():
+                    reference[k] = max(reference[k], v)
+                pool_results.append(result)
+            if rank(result) >= rank(current):
+                layout, current = trial, result
+            if not best or (rank(result), result["total"]) > (rank(best), best["total"]):
+                best = result
+    if pool_results and (deadline is None or time.perf_counter() < deadline):
+        # 对领先的不同布阵逐对换卡，让短时搜索也能利用已解锁的特殊格。
+        leaders = []
+        visited = set()
+        for candidate in sorted(pool_results, key=rank, reverse=True):
+            signature = (tuple(a["pos"] for a in candidate["people"]), tuple(sorted(candidate["cards"])))
+            if signature in visited:
+                continue
+            visited.add(signature)
+            leaders.append(candidate)
+            if len(leaders) >= 5:
+                break
+        for candidate in leaders:
+            units = {a["index"]: a["pos"] for a in candidate["people"]}
+            extra = candidate["unlock"]
+            avail = open_cells(d).union(extra).difference(*(BLOCK[p] for p in units.values()))
+            if len(avail) > 20:
+                continue
+            for step in range(3):
+                before = candidate
+                cards = {p: a["code"] for p, a in candidate["cards"].items()}
+                for a, b in combinations(sorted(avail), 2):
+                    if deadline is not None and time.perf_counter() >= deadline:
+                        break
+                    if cards.get(a) == cards.get(b):
+                        continue
+                    trial = {b if p == a else a if p == b else p: k for p, k in cards.items()}
+                    try:
+                        r = score(d, units, trial, extra)
+                    except ValueError:
+                        continue
+                    for k, v in r["metrics"].items():
+                        reference[k] = max(reference[k], v)
+                    pool_results.append(r)
+                    if rank(r) > rank(candidate):
+                        candidate = r
+                if before is candidate:
+                    break
+        best = max(pool_results, key=rank)
+    return trim(d, best) if best else None
+
+
+def solve_browser(d):
+    """网页版在限时内反复试摆、换卡，沿用本机的合法性检查和计分规则。"""
+    validate(d)
+    start = time.perf_counter()
+    deadline = start + d["seconds"]
+    rng = random.Random(42)
+    limits = dict.fromkeys(WEIGHTS, 0)
+    leaders = []
+    mode = d["mode"]
+
+    def rank(a):
+        value = sum(rating(a["metrics"], limits).values()) if mode == "mix" else a["values"][mode]
+        return value, a["total"], -len(a["unlock"])
+
+    while time.perf_counter() < deadline:
+        batch = []
+        best = seed(d, batch, rng=rng, deadline=deadline)
+        if not best:
+            continue
+        if mode != "mix":
+            leaders = [max([*leaders, best], key=rank)]
+            continue
+        for k in limits:
+            limits[k] = max(limits[k], max(a["metrics"][k] for a in batch))
+        # 限制浏览器内存，只保留领先候选供下一轮用新基准复评。
+        leaders = sorted(leaders + batch, key=rank, reverse=True)[:12]
+    check(leaders, "限时内未找到摆法，请检查技能和必激活条件、延长搜索时间或改用本机版")
+    result = trim(d, leaders[0])
+    if mode == "mix":
+        parts = rating(result["metrics"], limits)
+        result["parts"] = {k: v / 10000 for k, v in parts.items()}
+        result["values"]["mix"] = sum(parts.values()) / 10000
+        result["reference"] = limits
+    result.update(optimal=False, fallback=True, elapsed=round(time.perf_counter() - start, 2))
+    return result
+
+
+def solve(d, fixed=None):
+    from ortools.sat.python import cp_model
+
+    validate(d)
+    start = time.perf_counter()
+    candidates = []
+    mixing = d["mode"] == "mix"
+    initial = seed(d, candidates) if fixed is None else None
+    m = cp_model.CpModel()
+    people, stock, grid = d["people"], d["stock"], d["grid"]
+    new = lambda: m.new_bool_var("")
+
+    def atleast(expr, k=1):
+        if isinstance(expr, int):
+            return int(expr >= k)
+        b = new()
+        m.add(expr >= k).only_enforce_if(b)
+        m.add(expr < k).only_enforce_if(~b)
+        return b
+
+    def gate(b, expr):
+        if isinstance(expr, int):
+            return b * expr
+        v = m.new_int_var(0, 99999, "")
+        m.add(v == expr).only_enforce_if(b)
+        m.add(v == 0).only_enforce_if(~b)
+        return v
+
+    # 解锁必须有一个更早开放的上下左右邻格，深度严格递减可排除孤岛。
+    opened = open_cells(d)
+    cells = opened.copy()
+    for _ in range(d["budget"]):
+        cells |= {q for p in cells for q in N4[p] if grid[q] in "LS"}
+    cells = sorted(cells)
+    extra = {p: new() for p in cells if p not in opened}
+    m.add(sum(extra.values()) <= d["budget"])
+    depth = {p: m.new_int_var(1, d["budget"], "") for p in extra}
+    for p in extra:
+        if not opened.intersection(N4[p]):
+            earlier = []
+            for q in N4[p]:
+                if q in extra:
+                    link = new()
+                    m.add_implication(link, extra[q])
+                    m.add(depth[q] < depth[p]).only_enforce_if(link)
+                    earlier.append(link)
+            m.add_bool_or(earlier).only_enforce_if(extra[p])
+
+    positions = {p: b for p, b in BLOCK.items() if b <= set(cells) and len(b - opened) <= d["budget"]}
+    check(positions, "没有可用的 2×2 机体位置，请检查已开放格与解锁次数")
+    ids = range(len(people))
+    unit = [{p: new() for p in positions} for i in ids]
+    used = [new() for i in ids]
+    for i in ids:
+        m.add(sum(unit[i].values()) == used[i])
+    m.add(sum(used) == d["count"] if d["count"] else sum(used) >= 1)
+    x = {p: {k: new() for k in stock} for p in cells}
+    has, typ, adj = {}, {}, {}
+    for p in cells:
+        has[p] = new()
+        m.add(sum(x[p].values()) == has[p])
+        occupied = sum(unit[i][q] for q, b in positions.items() if p in b for i in ids)
+        m.add(has[p] + occupied <= extra.get(p, 1))
+        for t in TYPES:
+            typ[p, t] = sum(v for k, v in x[p].items() if VARIANTS[k]["kind"] == t)
+        for i in ids:
+            adj[p, i] = new()
+            m.add(
+                adj[p, i]
+                == sum(unit[i][q] for q, b in positions.items() if p not in b and b.intersection(N4[p]))
+            )
+    for name, (qty, _) in stock.items():
+        m.add(sum(x[p][name] for p in cells) <= qty)
+
+    if fixed is not None:
+        units0, cards0, extra0 = fixed
+    elif initial:
+        units0 = {u["index"]: u["pos"] for u in initial["people"]}
+        cards0 = {p: c["code"] for p, c in initial["cards"].items()}
+        extra0 = initial["unlock"]
+    if fixed is not None or initial:
+
+        def hint(v, b):
+            if fixed is not None:
+                m.add(v == int(b))
+            else:
+                m.add_hint(v, int(b))
+
+        for i in ids:
+            for p, v in unit[i].items():
+                hint(v, units0.get(i) == p)
+        for p in cells:
+            for k, v in x[p].items():
+                hint(v, cards0.get(p) == k)
+        for p, v in extra.items():
+            hint(v, p in extra0)
+
+    team_sense = sum(a["sense"] * used[i] for i, a in enumerate(people))
+
+    def quotient(step):
+        v = m.new_int_var(0, 100, "")
+        m.add_division_equality(v, team_sense, step)
+        return v
+
+    income = defaultdict(list)
+    active = defaultdict(list)
+    for p in cells:
+        n = sum(adj[p, i] for i in ids)
+        near = atleast(n)
+        if grid[p] in "TS":
+            for name, b in x[p].items():
+                if VARIANTS[name]["trait"]:
+                    active[VARIANTS[name]["name"]].append(gate(b, near))
+        if d["box"] == "聚光灯++":
+            income[p].append(sum(a["will"] // 200 * adj[p, i] for i, a in enumerate(people)))
+
+        def count(area, t=None):
+            return sum((typ[q, t] if t else has[q]) for q in area if q in x)
+
+        def highest(key, step):
+            bound = max(a[key] for a in people) // step
+            if not bound:
+                return 0
+            if len(people) == 1:
+                return bound * adj[p, 0]
+            v = m.new_int_var(0, bound, "")
+            m.add_max_equality(v, [a[key] // step * adj[p, i] for i, a in enumerate(people)])
+            return v
+
+        def threshold(key, k):
+            return atleast(sum(adj[p, i] for i, a in enumerate(people) if a[key] >= k))
+
+        for code, b in x[p].items():
+            name = VARIANTS[code]["name"]
+            t = VARIANTS[code]["kind"]
+
+            def spread(area, amount, kind=None):
+                # 对未放卡的格子，累加的星数在最后统一截为零。
+                effect = gate(b, amount)
+                for q in area:
+                    if q not in x:
+                        continue
+                    if not kind or (q == p and t == kind):
+                        income[q].append(effect)
+                    elif q != p:
+                        targets = [v for k, v in x[q].items() if VARIANTS[k]["kind"] == kind]
+                        if targets:
+                            income[q].append(gate(atleast(sum(targets)), effect))
+
+            val = VARIANTS[code]["level"]
+            match name:
+                case "暴言":
+                    val += 2 + 2 * count(N4[p])
+                    spread([p] + N4[p], highest("logic", 350), t)
+                case "痛击弱点":
+                    val += 4 * atleast(count(N4[p], t)) + 2 * threshold("will", 300)
+                case "意志轰炸" | "逻辑走位" | "洞察要害" | "钢铁意志":
+                    val += 2 * near
+                case "直觉闪身" | "意志武器":
+                    spread([p] + N4[p], 1, t)
+                case "磨刀石" | "狮子防守" | "精准格挡":
+                    spread([p] + N4[p], atleast(count(N4[p], t)), t)
+                    attr, limit, bonus = {
+                        "磨刀石": ("will", 100, 2),
+                        "狮子防守": ("logic", 300, 4),
+                        "精准格挡": ("logic", 100, 2),
+                    }[name]
+                    val += bonus * threshold(attr, limit)
+                case "无法选中":
+                    val += 2 * near + 4 * (1 - atleast(count(N4[p])))
+                case "会心一击":
+                    val += 3 * near + 3 * threshold("will", 300)
+                case "心眼":
+                    val += 4 * atleast(count(COL[p], t)) + 2 * threshold("will", 100)
+                case "提前待机":
+                    val += 4 * near + highest("logic", 300)
+                case "年功序列":
+                    spread(cells, near, t)
+                    spread(cells, atleast(team_sense, 600) + atleast(team_sense, 1500))
+                case "连吃带拿" | "联动":
+                    spread([p] + N8[p], (2 if name == "连吃带拿" else 3) * atleast(count(N8[p], t)))
+                    val += 2 + quotient(700) if name == "连吃带拿" else 2 * near
+                case "灵活走位":
+                    val += 4 * (1 - atleast(count(COL[p]))) + 2 * threshold("sense", 200)
+                case "钓鱼":
+                    val += 4 * (1 - atleast(count(N4[p], t))) + highest("will", 350)
+                case "抱头蹲防":
+                    spread([p] + N4[p], 2 + 3 * threshold("logic", 400), t)
+                case "鲸落":
+                    spread([p] + N8[p], 2)
+                    spread([p] + N8[p], highest("sense", 500), t)
+                case "贴贴":
+                    val += 3 * near + 5 * atleast(n, 2) + highest("sense", 400)
+                case "记仇":
+                    val += 5 * atleast(count(ROW[p], t))
+                case "全面戒备":
+                    val += 3 * near + 3 * threshold("logic", 300)
+                case "逻辑瞄准" | "感知防线" | "意志避险":
+                    val += 3 * atleast(count(ROW[p], t))
+                case "意念合一":
+                    val += 2 * near + 3 * atleast(n, 2)
+                case "全防住了":
+                    val += 4 * atleast(count(ROW[p], t)) + 2 * threshold("logic", 200)
+                case "摸头闪避":
+                    val += 3 * near + 2 * threshold("sense", 120)
+                case "心之壁":
+                    spread([p] + ROW[p], 2)
+                    spread([p] + ROW[p], 3 * threshold("will", 480), "格挡")
+                case "中门对狙":
+                    spread([p] + COL[p], 2)
+                    spread([p] + ROW[p], quotient(800), "破招")
+                case "限流":
+                    others = count(COL[p])
+                    spread([p] + COL[p], 3 * (atleast(others) - atleast(others, 2)))
+                    val += quotient(400)
+                case _:
+                    raise ValueError("缺少求解规则 " + name)
+            income[p].append(gate(b, val))
+    for k in d["required"]:
+        m.add(sum(active[k]) >= 1)
+    stars = {}
+    max_star = min(
+        upper_stars(d),
+        sum(sorted([cap for n, cap in stock.values() for _ in range(n)], reverse=True)[:32]) + 9,
+    )
+    for p in cells:
+        stars[p] = m.new_int_var(0, 99, "")
+        cap = sum(stock[k][1] * v for k, v in x[p].items())
+        m.add_min_equality(stars[p], [sum(income[p]), cap])
+    total = m.new_int_var(3, max_star, "")
+    m.add(total == sum(stars.values()) + 3 * sum(used))
+    best = []
+    individual = [[] for i in ids]
+    if d["mode"] != "star" or any(a.get("highest") for a in people):
+        # 每种策略只取一名角色，同一张卡在四项最高值合计中至多贡献一次。
+        max_hits = min(
+            8 * (d["count"] or len(people)),
+            len(cells) - 4 * (d["count"] or 1),
+            sum(
+                min(8, sum(n for k, (n, _) in stock.items() if VARIANTS[k]["kind"] == t)) for t in TYPES
+            ),
+        )
+        base_bound = sum(max(a["base"][j] for a in people) for j in range(4))
+        if (
+            initial
+            and d["mode"] in ("sum", "top3")
+            and not initial["unlock"]
+            and initial["total"] == max_star
+            and initial["values"][d["mode"]] == base_bound + max_hits * max_star
+        ):
+            initial.update(
+                optimal=True,
+                bound=base_bound + max_hits * max_star,
+                elapsed=round(time.perf_counter() - start, 2),
+                fallback=False,
+            )
+            return initial
+        for j, t in enumerate(TYPES):
+            per_unit = []
+            for i, a in enumerate(people):
+                hits = m.new_int_var(0, 8, "")
+                m.add(hits == sum(gate(adj[p, i], typ[p, t]) for p in cells))
+                points = m.new_int_var(0, 8 * max_star, "")
+                m.add_multiplication_equality(points, [hits, total])
+                per_unit.append(points + used[i] * a["base"][j])
+                individual[i].append(per_unit[-1])
+            high = m.new_int_var(0, 8 * max_star + 9999, "")
+            m.add_max_equality(high, per_unit)
+            best.append(high)
+        m.add(sum(best) <= base_bound + max_hits * total)
+        low = m.new_int_var(0, 8 * max_star + 9999, "")
+        m.add_min_equality(low, best)
+        for i, a in enumerate(people):
+            if a.get("highest"):
+                ix = TYPES.index(a["highest"])
+                for j, other in enumerate(individual[i]):
+                    if j != ix:
+                        m.add(individual[i][ix] > other).only_enforce_if(used[i])
+        options = {"sum": sum(best), "min": low, "top3": sum(best) - low, "star": total}
+    else:
+        options = {"star": total}
+    if mixing:
+        # 同名特性只计一种。多人攻防取上阵角色平均，避免多放机体直接抬高面板。
+        options["traits"] = sum(atleast(sum(v)) for v in active.values())
+        count_units = m.new_int_var(1, len(people), "")
+        m.add(count_units == sum(used))
+        flat = 0
+        if d["box"] == "聚光灯++":
+            flat = total + gate(~atleast(count_units, 2), total)
+        stats = {"attack": [], "pressure": []}
+        for i, a in enumerate(people):
+            atk = a.get("attack", 40)
+            hp = a.get("pressure", 400)
+            stats["attack"].append(atk * 1000 * used[i])
+            stats["pressure"].append(hp * 1000 * used[i])
+            for p in cells:
+                for label, key, base in (("攻击", "attack", atk), ("抗压", "pressure", hp)):
+                    bonus = sum(VARIANTS[k]["bonuses"].get(label, 0) * v for k, v in x[p].items())
+                    stats[key].append(base * gate(adj[p, i], bonus))
+        for key, scale in (("attack", 1), ("pressure", 15)):
+            mean = m.new_int_var(0, 30000000, "")
+            m.add_division_equality(mean, sum(stats[key]), count_units)
+            options[key] = mean + flat * scale * 1000
+
+    solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = 6
+    if len(stock) * len(cells) >= 240:
+        solver.parameters.cp_model_presolve = False
+
+    def search(expr, seconds):
+        m.maximize(expr)
+        solver.parameters.max_time_in_seconds = max(0.02, seconds)
+        status = solver.solve(m)
+        if status == cp_model.INFEASIBLE:
+            if initial:
+                raise RuntimeError("Seed conflicts with model")
+            raise ValueError("没有合法摆法，请检查技能要求、必选特性和可解锁格数")
+        if status == cp_model.MODEL_INVALID:
+            raise RuntimeError(m.validate())
+        if status not in (cp_model.FEASIBLE, cp_model.OPTIMAL):
+            return None, False
+        read = solver.value
+        units = {i: p for i in ids for p, v in unit[i].items() if read(v)}
+        placed = {p: k for p in cells for k, v in x[p].items() if read(v)}
+        result = score(d, units, placed, [p for p, v in extra.items() if read(v)])
+        if (
+            read(total) != result["total"]
+            or any(read(stars[p]) != c["star"] for p, c in result["cards"].items())
+            or any(read(options[k]) != v for k, v in result["metrics"].items() if mixing)
+        ):
+            raise RuntimeError("Independent evaluation failed")
+        return result, status == cp_model.OPTIMAL
+
+    tie = 37 * (max_star + 1)
+    exact = True
+    if mixing:
+        # 对各分项分别找可行基准，再把剩余预算用于综合目标。小盘可证明全部基准最优。
+        deadline = time.perf_counter() + d["seconds"]
+        for k in WEIGHTS:
+            if fixed is not None:
+                break
+            r, ok = search(options[k], d["seconds"] * 0.08)
+            exact &= ok
+            if r:
+                candidates.append(r)
+
+        def maxima():
+            return {k: max((a["metrics"][k] for a in candidates), default=0) for k in WEIGHTS}
+
+        reference = maxima()
+        terms = []
+        for k, weight in WEIGHTS.items():
+            limit = reference[k]
+            if not limit:
+                continue
+            term = m.new_int_var(0, 10**11, "")
+            m.add_division_equality(term, options[k] * (weight * 10000) + limit // 2, limit)
+            terms.append(term)
+        target = sum(terms) if terms else total
+        if candidates:
+            m.add(target >= max(sum(rating(a["metrics"], reference).values()) for a in candidates))
+        r, ok = search(target * tie + total * 37 - sum(extra.values()), deadline - time.perf_counter())
+        if r:
+            candidates.append(r)
+        check(candidates, "限时内没有找到可行解，请检查技能要求或延长搜索时间")
+        limits = maxima()
+        exact &= ok and (reference == limits or fixed is not None)
+
+        def rank(a):
+            return (sum(rating(a["metrics"], limits).values()), a["total"], -len(a["unlock"]))
+
+        result = max(candidates, key=rank)
+        parts = rating(result["metrics"], limits)
+        result["parts"] = {k: v / 10000 for k, v in parts.items()}
+        result["values"]["mix"] = sum(parts.values()) / 10000
+        result["reference"] = limits
+        bound = None
+    else:
+        target = options[d["mode"]]
+        if initial:
+            m.add(
+                target * tie + total * 37 - sum(extra.values())
+                >= initial["values"][d["mode"]] * tie + initial["total"] * 37 - len(initial["unlock"])
+            )
+        r, exact = search(target * tie + total * 37 - sum(extra.values()), d["seconds"])
+        result = r or initial
+        check(result, "限时内没有找到可行解，请延长搜索时间或检查条件")
+        if r and solver.value(target) != result["values"][d["mode"]]:
+            raise RuntimeError("Target mismatch")
+        bound = (round(solver.best_objective_bound) + 36) // tie if r else None
+    result.update(
+        optimal=exact, bound=bound, elapsed=round(time.perf_counter() - start, 2), fallback=r is None
+    )
+    return trim(d, result) if fixed is None else result

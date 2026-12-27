@@ -1,0 +1,278 @@
+import unittest
+from copy import deepcopy
+from itertools import permutations
+from random import Random
+
+from rules import WEIGHTS, rating, CARDS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
+from solver import solve, solve_browser, upper_stars
+from app import app
+
+
+def game(cells, stock, **kw):
+    d = deepcopy(SAMPLE)
+    d.update(
+        grid="".join("O" if p in cells else "X" for p in range(36)),
+        stock=stock,
+        budget=0,
+        seconds=3,
+        box="通用",
+    )
+    d.update(kw)
+    return d
+
+
+class TestOptimizer(unittest.TestCase):
+    def test_browser(self):
+        d = game([0, 1, 2, 6, 7], {"钢铁意志": [1, 15]}, seconds=1)
+        r = solve_browser(d)
+        self.assertFalse(r["optimal"])
+        self.assertEqual(r["total"], 6)
+        self.assertEqual(r["values"]["mix"], sum(r["parts"].values()))
+        self.assertEqual(r["metrics"], score(d, {0: 0}, {2: "钢铁意志"}, [])["metrics"])
+
+    def test_demo(self):
+        r = solve(dict(SAMPLE, mode="sum"))
+        self.assertEqual((r["total"], r["values"]["sum"], r["unlock"]), (57, 456, []))
+        self.assertTrue(r["optimal"])
+
+    def test_bounds(self):
+        rng = Random(19)
+        for turn in range(300):
+            n = 1 + turn % 3
+            units = dict(enumerate([7, 10, 25][:n]))
+            space = set(range(36)).difference(*(BLOCK[p] for p in units.values()))
+            names = rng.choices(list(CARDS), k=rng.randint(1, min(8 if n == 1 else 24, len(space))))
+            layout = dict(zip(rng.sample(sorted(space), len(names)), names))
+            d = game(range(36), {k: [names.count(k), 99] for k in names}, count=n, box="聚光灯++")
+            d["people"] = [
+                dict(
+                    logic=rng.randrange(1000),
+                    will=rng.randrange(1100),
+                    sense=rng.randrange(1600),
+                    base=[0] * 4,
+                )
+                for i in range(n)
+            ]
+            self.assertLessEqual(score(d, units, layout, [])["total"], upper_stars(d))
+
+    def test_three(self):
+        d = game(range(36), {"贴贴": [1, 25], "年功序列": [1, 20]}, count=3, box="聚光灯++")
+        d["people"] *= 3
+        r = solve(d, ({0: 0, 1: 3, 2: 12}, {2: "贴贴", 35: "年功序列"}, []))
+        self.assertEqual(r["total"], 9 + 16 + 3)
+
+    def test_observation(self):
+        self.assertEqual(len(CARDS), 34)
+        total = sum(OBSERVED.values()) + 3
+        self.assertEqual(total, 52)
+        self.assertEqual(
+            box_bonus("聚光灯++", total, 1), dict(attack=104, pressure=1560, live=1620, damage=5.2)
+        )
+        self.assertEqual(
+            box_bonus("聚光灯++", 50, 2), dict(attack=50, pressure=750, live=1500, damage=0)
+        )
+
+    def test_unlock(self):
+        d = game([0, 1, 6, 7], {"摸头闪避": [1, 20]}, budget=2, required=["摸头闪避"])
+        d["grid"] = "OOLSOX" + "OOXXXX" + "X" * 24
+        # 右边也有开放格时可直接从右边解锁。
+        self.assertEqual(order(d, [3]), [3])
+        d["grid"] = "OOLSXX" + "OOXXXX" + "X" * 24
+        self.assertRaises(ValueError, order, d, [3])
+        self.assertEqual(order(d, [3, 2]), [2, 3])
+        d["grid"] = "OOLSXX" + "OOLXXX" + "X" * 24
+        self.assertRaises(ValueError, solve, d)
+        d["budget"] = 3
+        r = solve(d)
+        self.assertEqual(r["traits"], ["摸头闪避"])
+        self.assertLess(r["unlock"].index(2), r["unlock"].index(3))
+
+    def test_cap_remote_and_repeat(self):
+        d = game(range(36), {"鲸落": [2, 15], "洞察要害": [1, 15], "联动": [1, 25]})
+        d["people"][0]["sense"] = 9999
+        r = score(d, {0: 0}, {2: "鲸落", 3: "鲸落", 4: "联动", 5: "洞察要害"}, [])
+        self.assertEqual(r["cards"][2]["star"], 15)
+        self.assertEqual(r["cards"][2]["lost"], 9)
+        self.assertEqual(r["cards"][3]["star"], 15)
+        self.assertEqual(r["cards"][3]["lost"], 12)
+        self.assertEqual(r["cards"][4]["star"], 6)
+        self.assertEqual(r["best"], [r["total"], 0, 0, 0])
+        self.assertEqual(r["people"][0]["buffs"]["攻击"], 2.8)
+        self.assertRaises(ValueError, score, d, {0: 0}, {2: "鲸落", 3: "鲸落", 4: "鲸落"}, [])
+
+    def test_team(self):
+        d = game(range(36), {"贴贴": [1, 25], "年功序列": [1, 20]}, count=0, box="聚光灯++")
+        d["people"] *= 3
+        r = solve(d, ({0: 0, 2: 3}, {2: "贴贴", 35: "年功序列"}, []))
+        self.assertEqual(r["cards"][2]["star"], 1 + 8 + 1 + 4 + 1)
+        self.assertEqual(r["cards"][35]["star"], 2)
+        self.assertEqual(r["total"], 23)
+        self.assertEqual(r["best"][3], 23)
+        self.assertEqual(r["bonus"]["damage"], 0)
+
+    def test_all_rules(self):
+        rng = Random(47)
+        d = game(range(36), {k: [1, 25] for k in CARDS}, count=1, mode="mix", box="聚光灯++")
+        d["people"][0].update(will=650, logic=710, sense=1550)
+        for turn in range(3):
+            pos = rng.choice(list(BLOCK))
+            keys = list(CARDS)
+            layout = dict(
+                zip(rng.sample(sorted(set(range(36)) - BLOCK[pos]), 32), keys[turn:] + keys[:turn])
+            )
+            r = solve(d, ({0: pos}, layout, []))
+            self.assertTrue(r["optimal"])
+            self.assertEqual(len(r["cards"]), 32)
+
+    def test_new_cards(self):
+        layout = {2: "全面戒备", 3: "意志避险", 5: "意志避险", 8: "记仇", 11: "意志轰炸"}
+        d = game(range(36), {k: [2, 20] for k in layout.values()})
+        for logic, expected in [(300, 7), (299, 4)]:
+            d["people"][0]["logic"] = logic
+            r = solve(d, ({0: 0}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], [expected, 4, 4, 6, 1])
+
+    def test_zhongmen_duiju(self):
+        layout = {18: "中门对狙", 21: "痛击弱点", 23: "钢铁意志", 30: "钢铁意志", 32: "痛击弱点"}
+        stock = {"中门对狙": [1, 25], "痛击弱点": [2, 20], "钢铁意志": [2, 15]}
+        d = game(range(36), stock, count=2, mode="star")
+        d["people"] = [dict(d["people"][0], sense=s) for s in (500, 300, 1600)]
+        for sense, bonus in [(299, 0), (300, 1), (1100, 2)]:
+            d["people"][1]["sense"] = sense
+            r = solve(d, ({0: 0, 1: 3}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], [3 + bonus, 1 + bonus, 1, 3, 1])
+
+    def test_brute_force(self):
+        cells = {0, 1, 2, 6, 7, 8, 12, 13}
+        stock = {"限流": [1, 25], "贴贴": [1, 15], "鲸落": [1, 15], "精准格挡": [1, 20]}
+        d = game(cells, stock)
+        d["grid"] = "OOT" + d["grid"][3:]
+        d["people"][0]["base"] = [10, 2, 0, 4]
+        expected = {k: 0 for k in ["sum", "star", "min", "top3"]}
+        candidates = []
+        for pos, b in BLOCK.items():
+            if not b <= cells:
+                continue
+            for length in range(5):
+                for places in permutations(sorted(cells - b), length):
+                    for cards in permutations(stock, length):
+                        r = score(d, {0: pos}, dict(zip(places, cards)), [])
+                        candidates.append(r["metrics"])
+                        for k in expected:
+                            expected[k] = max(expected[k], r["values"][k])
+        maxima = {k: max(row[k] for row in candidates) for k in WEIGHTS}
+        expected["mix"] = max(sum(rating(row, maxima).values()) for row in candidates) / 10000
+        for mode in expected:
+            d["mode"] = mode
+            r = solve(d)
+            self.assertTrue(r["optimal"])
+            self.assertEqual(expected[mode], r["values"][mode])
+
+    def test_ratios(self):
+        self.assertEqual(WEIGHTS, dict(top3=50, min=10, attack=15, pressure=15, traits=10))
+        limits = dict(top3=1000, min=100, attack=200000, pressure=1000000, traits=6)
+        values = dict(top3=900, min=40, attack=100000, pressure=800000, traits=3)
+        self.assertEqual(sum(rating(values, limits).values()), 735000)
+        self.assertEqual(rating(values, dict(limits, traits=0))["traits"], 0)
+
+    def test_skill(self):
+        d = game([0, 1, 6, 7], {})
+        d["people"][0].update(highest="格挡", base=[132, 132, 44, 80])
+        for mode in ("mix", "star"):
+            with self.assertRaisesRegex(ValueError, "技能"):
+                solve(dict(d, mode=mode))
+        d = game([0, 1, 2, 6, 7], {"钢铁意志": [1, 15], "痛击弱点": [1, 20]})
+        d["people"][0].update(highest="格挡", base=[132, 132, 44, 80])
+        self.assertEqual(solve(d)["cards"][2]["name"], "钢铁意志")
+
+    def test_levels_and_traits(self):
+        d = game([0, 1, 2, 6, 7, 8], {"限流": [1, 25], "限流@3": [1, 25]}, required=["限流"])
+        d["grid"] = "OOTXXXOOT" + "X" * 27
+        d["people"][0].update(logic=415, will=538, sense=159)
+        r = solve(d)
+        # 两张限流分别向本列两张卡加 3 星，特性分只算一次。
+        self.assertEqual(r["total"], 19)
+        self.assertEqual(r["logic"], 415)
+        self.assertEqual(r["metrics"]["traits"], 1)
+        self.assertEqual(r["people"][0]["attack"], 43.4)
+        self.assertEqual(r["people"][0]["pressure"], 434.4)
+        self.assertEqual(r["parts"]["traits"], 10)
+
+    def test_center(self):
+        layout = dict(
+            C1="意志避险",
+            D1="意志避险",
+            C2="全面戒备",
+            D2="全面戒备",
+            A3="记仇",
+            B3="痛击弱点",
+            E3="意志轰炸",
+            A4="限流",
+            B4="摸头闪避",
+            E4="洞察要害",
+            B5="钢铁意志",
+            C5="全防住了",
+            D5="摸头闪避",
+        )
+        from rules import LABEL, open_cells
+
+        cards = {LABEL.index(k): v for k, v in layout.items()}
+        d = game(
+            [],
+            {k: [list(layout.values()).count(k), 15] for k in cards.values()},
+            grid="LLSLLL" + "LLSSLL" + "OTOOSS" + "TTOOSL" + "LLSSLL" + "LLLSLL",
+            budget=10,
+            box="聚光灯++",
+        )
+        d["people"][0].update(logic=415, will=538, sense=159, highest="格挡", base=[128, 134, 44, 90])
+        r = solve(d, ({0: 14}, cards, set(cards) - open_cells(d)))
+        self.assertEqual(r["best"], [302, 395, 131, 264])
+        self.assertEqual(r["total"], 87)
+        self.assertEqual(
+            r["metrics"], dict(top3=961, min=131, attack=221560, pressure=3097600, traits=4)
+        )
+        self.assertEqual(len(r["traits"]), 6)
+
+    def test_party_averages(self):
+        d = game(range(36), {}, count=2, box="聚光灯++")
+        d["people"].append(dict(logic=150, sense=0, will=0, base=[1, 2, 3, 4], attack=60, pressure=800))
+        r = solve(d, ({0: 0, 1: 3}, {}, []))
+        self.assertEqual(r["logic"], 450)
+        self.assertEqual(r["metrics"]["attack"], 56000)
+        self.assertEqual(r["metrics"]["pressure"], 690000)
+
+    def test_api(self):
+        c = app.test_client()
+        data = c.get("/data").json
+        self.assertEqual(len(data["cards"]), 34)
+        self.assertEqual(len(data["variants"]), 102)
+        with c.get("/icons") as icons:
+            self.assertIsInstance(icons.json, dict)
+            self.assertLessEqual(icons.json.keys(), data["cards"].keys())
+        self.assertEqual(c.post("/solve", json={}).status_code, 400)
+        d = game([0, 1, 6, 7], {})
+        self.assertEqual(c.post("/solve", json=d).json["total"], 3)
+        d["people"] *= 3
+        d["count"] = 0
+        d["people"][2] = dict(logic=0, will=0, sense=0, base=[7, 7, 7, 7])
+        self.assertEqual(solve(d)["best"], [7] * 4)
+
+    def test_card_data(self):
+        cards = app.test_client().get("/data").json["variants"]
+        for card in cards.values():
+            self.assertIn(f"入盘 +{card['level']}★", card["rule"])
+            trait = card["trait"]
+            if trait is not None:
+                self.assertTrue(trait["effect"])
+                self.assertTrue("byLogic" in trait or {"normal", "win"} <= trait.keys())
+        self.assertIsNone(cards["钢铁意志"]["trait"])
+        self.assertEqual(cards["暴言@2"]["bonuses"], {"攻击": 43, "抗压": 43, "抗压穿透": 15})
+        self.assertEqual(cards["限流"]["trait"]["byLogic"]["415"], [9.1, 30.1])
+        self.assertTrue(cards["中门对狙@2"]["estimated"])
+        for code, value in [("限流", 20), ("限流@2", 30), ("限流@3", 40)]:
+            self.assertFalse(cards[code]["estimated"])
+            self.assertEqual(cards[code]["bonuses"]["驻场加成"], value)
+
+
+if __name__ == "__main__":
+    unittest.main()

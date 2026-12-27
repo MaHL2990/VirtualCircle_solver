@@ -1,0 +1,267 @@
+// 在浏览器里读取像素。截图只在本次预览期间存在，保存的是小尺寸图标特征。
+const CardScan = (() => {
+  function canvas(w,h) {
+    const c=document.createElement('canvas')
+    c.width=w;c.height=h
+    c.getContext('2d',{willReadFrequently:true})
+    return c
+  }
+
+  // 先找顶部星数所在的黄色矩形，再用六列和六行的边缘微调格距，避开黑边和窗口偏移。
+  function locate(src) {
+    const factor=Math.min(1,1900/src.width)
+    const c=canvas(Math.round(src.width*factor),Math.round(src.height*factor))
+    const w=c.width,h=c.height,ctx=c.getContext('2d')
+    ctx.drawImage(src,0,0,w,h)
+    const rgba=ctx.getImageData(0,0,w,h).data
+    const rows=new Uint32Array(h)
+    const yellow=i=>rgba[i]>208 && rgba[i+1]>208 && rgba[i+2]<148 && Math.abs(rgba[i]-rgba[i+1])<28
+    for(let i=0;i<rgba.length;i+=4) if(yellow(i)) rows[Math.floor(i/(w*4))]++
+    const max=rows.reduce((a,b)=>Math.max(a,b),0)
+    let top=0,bottom=0
+    for(let y=0;y<h;y++){
+      if(rows[y]<max*.42)continue
+      let a=y
+      while(y<h&&rows[y]>=max*.42)y++
+      if(y-a>bottom-top){top=a;bottom=y}
+    }
+    const columns=[]
+    for(let x=0;x<w;x++){
+      let n=0
+      for(let y=top;y<bottom;y++)if(yellow((y*w+x)*4))n++
+      if(n>(bottom-top)*.32)columns.push(x)
+    }
+    const left=columns[0], width=columns.at(-1)+1-left
+    let pitch=width*151/194
+    const fail=()=>{throw Error('定位失败。请保留顶部黄色星数栏和完整的 6×6 盘面，关闭卡牌详情后再截一张。')}
+    if(left===undefined||!Number.isFinite(pitch)||pitch<35||Math.abs((bottom-top)/pitch-.435)>.06)fail()
+    const ox=left+.18*pitch,oy=top+.845*pitch
+    if(ox+5.9*pitch>w||oy+5.9*pitch>h)fail()
+    const xs=new Float32Array(w),ys=new Float32Array(h)
+    for(let y=Math.max(1,Math.floor(oy));y<Math.min(h,oy+6*pitch);y++){
+      for(let x=Math.max(1,Math.floor(ox));x<Math.min(w,ox+6*pitch);x++){
+        const i=(y*w+x)*4+1
+        xs[x]+=Math.min(40,Math.abs(rgba[i]-rgba[i-4]))
+        ys[y]+=Math.min(40,Math.abs(rgba[i]-rgba[i-4*w]))
+      }
+    }
+    function fit(v,start){
+      let best=-1,first,step
+      for(let j=-25;j<=25;j++){
+        const s=pitch*(1+j/1000)
+        for(let a=start-pitch*.045;a<=start+pitch*.045;a+=.5){
+          let score=0
+          for(let k=0;k<6;k++)for(const off of [.058,.942]){
+            const i=Math.round(a+(k+off)*s)
+            score+=(v[i]||0)+.45*((v[i-1]||0)+(v[i+1]||0))
+          }
+          if(score>best){best=score;first=a;step=s}
+        }
+      }
+      if(best<pitch*320)fail()
+      return [first,step]
+    }
+    const [x,sx]=fit(xs,ox),[y,sy]=fit(ys,oy)
+    return {x:x*src.width/w,y:y*src.height/h,sx:sx*src.width/w,sy:sy*src.height/h}
+  }
+
+  // 所有识别区域转换为统一的网格坐标，便于比较不同分辨率的图标。
+  function normalize(src,box){
+    const c=canvas(1580,1070),ctx=c.getContext('2d',{willReadFrequently:true})
+    ctx.drawImage(src,-151*box.x/box.sx,150-151*box.y/box.sy,151*src.width/box.sx,151*src.height/box.sy)
+    return c
+  }
+
+  function crop(src,x,y,w,h){
+    const c=canvas(w,h)
+    c.getContext('2d').drawImage(src,-Math.round(x),-Math.round(y))
+    return c
+  }
+  function pixels(c){
+    return c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,c.width,c.height).data
+  }
+
+  // 忽略左上特殊格角标、右上属性图标和底部文字。灰度分块允许少量缩放和动画高光。
+  function icon(c){
+    const a=pixels(c)
+    let code=''
+    for(let y=6;y<102;y+=6)for(let x=7;x<127;x+=6){
+      if((x<43&&y<42-x*.75)||(x>=85&&y<48))continue
+      let n=0
+      for(let i=0;i<6;i++)for(let j=0;j<6;j++){
+        const p=4*((y+j)*c.width+x+i)
+        n+=Math.min(1,Math.max(0,(233-Math.min(a[p],a[p+1],a[p+2]))/164))
+      }
+      code+=Math.round(n*15/36).toString(16)
+    }
+    return code
+  }
+
+  function diff(a,b){
+    if(a.length!==b.length)return 1
+    let e=0
+    for(let i=0;i<a.length;i++)e+=Math.abs(parseInt(a[i],16)-parseInt(b[i],16))
+    return e/(a.length*15)
+  }
+
+  function quality(c){
+    const a=pixels(c)
+    const counts=[0,0,0]
+    let white=0
+    for(let y=3;y<130;y+=2)for(let x=4;x<130;x+=2){
+      const p=4*(y*134+x),r=a[p],g=a[p+1],b=a[p+2]
+      if(y<100&&Math.min(r,g,b)>216)white++
+      if(y<103)continue
+      if(g>r+48&&g>b+42&&g>135)counts[0]++
+      else if(b>g+21&&g>r+23&&b>165)counts[1]++
+      else if(b>r+29&&r>g+13&&b>160)counts[2]++
+    }
+    const peak=Math.max(...counts)
+    if(white<850)return null
+    if(peak<125)return white>1600?0:null
+    return 15+5*counts.indexOf(peak)
+  }
+
+  // 将文字前景收紧并归一化，匹配本机字体渲染的候选。缺乏把握时交给用户选择。
+  function glyph(c,test,width=64,height=20){
+    const a=pixels(c),ctx=c.getContext('2d')
+    let l=c.width,r=-1,t=c.height,b=-1
+    const mask=ctx.createImageData(c.width,c.height)
+    for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+      const p=4*(y*c.width+x)
+      if(!test(a[p],a[p+1],a[p+2]))continue
+      mask.data[p+3]=255
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+    }
+    if(r-l<2||b-t<4)return null
+    ctx.putImageData(mask,0,0)
+    const out=canvas(width,height),dst=out.getContext('2d')
+    dst.imageSmoothingQuality='high'
+    dst.drawImage(c,l,t,r-l+1,b-t+1,0,0,width,height)
+    return pixels(out).filter((_,i)=>i%4===3)
+  }
+  const fonts=new Map()
+  function printed(text,font,width){
+    const k=text+font
+    if(!fonts.has(k)){
+      const c=canvas(190,50),ctx=c.getContext('2d')
+      ctx.fillRect(0,0,c.width,c.height)
+      ctx.fillStyle='white';ctx.font=font;ctx.fillText(text,3,38)
+      fonts.set(k,glyph(c,r=>r>115,width))
+    }
+    return fonts.get(k)
+  }
+  function readText(mask,options,styles,width){
+    if(!mask)return {}
+    const scores=options.map(name=>{
+      const loss=Math.min(...styles.map(font=>{
+        const other=printed(name,font,width)
+        if(!other)return 1
+        let e=0,u=0,v=0
+        for(let i=0;i<mask.length;i++){
+          e+=mask[i]*other[i];u+=mask[i]**2;v+=other[i]**2
+        }
+        return 1-e/Math.sqrt(u*v||1)
+      }))
+      return {name,loss}
+    }).sort((a,b)=>a.loss-b.loss)
+    return {...scores[0],gap:scores[1].loss-scores[0].loss}
+  }
+  function label(c,names){
+    const mask=glyph(crop(c,7,103,120,26),(r,g,b)=>r<133&&g<159&&b<183)
+    return readText(mask,names,['24px "Microsoft YaHei"','24px SimHei','24px SimSun'],64)
+  }
+  function budget(c){
+    const mask=glyph(crop(c,828,34,44,41),(r,g,b)=>Math.min(r,g,b)>188,36)
+    const hit=readText(mask,Array.from({length:37},(_,i)=>String(i)),['900 30px Arial','bold 28px "Microsoft YaHei"','900 32px "Arial Black"'],36)
+    return hit.loss<.26&&hit.gap>.018?Number(hit.name):null
+  }
+
+  function analyze(src,names,templates,learned,previous=''){
+    const box=locate(src),c=normalize(src,box)
+    const seen=[],board=[]
+    function card(face,cap,place,side,slot){
+      const code=icon(face)
+      let name='',best=.148,origin=''
+      for(const [k,code2] of [...learned,...Object.entries(templates)]){
+        if(!names.includes(k))continue
+        const distance=diff(code,code2)
+        if(distance<best){best=distance;name=k;origin='图标'}
+        if(distance<.075)break
+      }
+      if(!name&&side){
+        const text=label(face,names)
+        if(text.loss<.26&&text.gap>.04){name=text.name;origin='字形待核'}
+      }
+      seen.push({face,cap,place,code,name,origin,side,slot})
+    }
+    for(let p=0;p<36;p++){
+      const x=151*(p%6)+75.5,y=150+151*Math.floor(p/6)+75.5
+      const face=crop(c,x-67,y-67,134,134),cap=quality(face),a=pixels(face)
+      let tint=0,neutral=0,mid=0,edge=0,pink=0
+      for(let j=0;j<134;j++)for(let i=0;i<134;i++){
+        const z=(j*134+i)*4,r=a[z],g=a[z+1],b=a[z+2]
+        if(i+j<50&&r>202&&r-g>24&&b-g>15)tint++
+        if(i>8&&i<125&&j>9&&j<125&&Math.max(r,g,b)-Math.min(r,g,b)<19)neutral++
+        if(j>=96&&j<106){
+          if(i>=48&&i<86)mid+=g/380
+          if((i>=10&&i<21)||(i>=113&&i<124))edge+=g/220
+        }
+        if(i<5&&b>160&&r>156&&b-g>16)pink++
+      }
+      const covered=cap===null&&(neutral<7000||(neutral<9400&&pink<25))
+      const open=cap!==null||covered||edge>139
+      const special=cap!==null?tint>190:covered?['S','T'].includes(previous[p]):edge-mid>8
+      const state=open?(special?'T':'O'):(special?'S':'L')
+      board.push({state,covered,face})
+      if(cap!==null)card(face,cap,p,false)
+    }
+    // 右侧卡槽横向固定，纵向跟随滚动条。检测白底横带，再核验下方品质条。
+    for(let col=0;col<3;col++){
+      const x=Math.round((1065+157.6*col))
+      const a=pixels(crop(c,x,202,134,771))
+      let begin=-1,miss=0
+      for(let y=0;y<778;y++){
+        let count=0
+        for(let i=0;i<134;i++){
+          const z=4*(y*134+i)
+          if(Math.min(a[z],a[z+1],a[z+2])>215)count++
+        }
+        if(count>=24){if(begin<0)begin=y;miss=0}
+        else if(begin>=0&&++miss>5){
+          if(y-begin>=94&&begin+131<=771){
+            const face=crop(c,x,202+begin,134,134),cap=quality(face)
+            const row=Math.floor(begin/153)
+            if(cap!==null)card(face,cap,'右'+(col+1)+'列 · '+(row+1),true,row*3+col)
+          }
+          begin=-1
+        }
+      }
+    }
+    for(const a of seen.filter(q=>!q.name)){
+      const similar=seen.find(q=>q.name&&diff(q.code,a.code)<.135)
+      if(similar){a.name=similar.name;a.origin='同图标'}
+    }
+    const onBoard=seen.filter(a=>!a.side).length
+    if(board.filter(a=>a.covered).length>15||board.every(a=>a.state==='L'))throw Error('画面不完整，请使用芯盒全屏截图。')
+    return {board,seen,onBoard,budget:budget(c),box}
+  }
+  // 只沿三列卡栏的整行滚动。重叠区必须完全一致，排列有歧义时不累加。
+  function stitch(previous,current){
+    if(!previous.length||!current.length)return null
+    let match=null
+    for(let offset=3-Math.floor(current.length/3)*3;offset<=previous.length-3;offset+=3){
+      const start=Math.max(0,offset),end=Math.min(previous.length,offset+current.length)
+      const shared=previous.slice(start,end)
+      if(!shared.every((item,i)=>item===current[start-offset+i]))continue
+      if(shared.length===current.length)return {slots:previous,overlap:shared.length}
+      if(shared.length===previous.length)return {slots:current,overlap:shared.length}
+      if(new Set(shared).size<2)continue
+      if(match)return null
+      const slots=offset<0?current.slice(0,-offset).concat(previous):previous.concat(current.slice(shared.length))
+      match={slots,overlap:shared.length}
+    }
+    return match
+  }
+  return {analyze,diff,label,stitch}
+})()

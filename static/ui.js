@@ -1,0 +1,252 @@
+const $=id=>document.getElementById(id)
+const names=['破招','格挡','会心','闪避'], keys=['box','budget','count','mode','seconds']
+const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
+const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。',mix:'前三项 50，最低项 10，攻击和抗压各 15，不同特性 10。每项按本次找到的最高值折算。'}
+const key='xuhuan.v1', coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
+const fresh=()=>({logic:0,will:0,sense:0,base:[0,0,0,0],attack:40,pressure:400,highest:''})
+let data,d,r,brush='O',editing=true,example=true,version=0,cache={}
+function save(){
+  try{localStorage.setItem(key,JSON.stringify({d,example}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
+  catch{$('saved').textContent='浏览器未允许保存'}
+}
+function status(msg,bad=false){
+  $('status').textContent=msg;$('status').className=bad?'error':''
+}
+function changed(clear=true){
+  version++;r=null;editing=true
+  if(clear)cache={}
+  $('report').innerHTML='';$('detail').textContent=''
+  $('explain').textContent=desc[d.mode]
+  $('logic').textContent=d.people.length===1||d.count===d.people.length?d.people.reduce((n,a)=>n+a.logic,0):'求解后显示'
+  status(example?'演示沿用截图的开放范围。卡名、属性和被遮挡的特殊格需按实况核对。':'修改后点击计算。粉框可解锁，带 ✦ 的格子可激活特性。')
+  draw();save()
+}
+function form(){
+  d.people.forEach(a=>{a.attack??=40;a.pressure??=400;a.highest??=''})
+  $('count').innerHTML='<option value="0">自动选择</option>'+d.people.map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 台</option>').join('')
+  for(const id of keys)$(id).value=d[id]
+  d.scoringVersion=2
+  $('people').replaceChildren()
+  d.people.forEach((a,i)=>{
+    const el=document.createElement('div');el.className='person'
+    el.innerHTML='<b>机体 0'+(i+1)+'</b>'+(d.people.length>1?'<button>移除</button>':'')
+    const del=el.querySelector('button')
+    if(del)del.onclick=()=>{d.people.splice(i,1);d.count=Math.min(d.count,d.people.length);form()}
+    function row(obj,fields,labels){
+      const div=document.createElement('div');div.className='line'
+      fields.forEach((k,j)=>{
+        const lab=document.createElement('label');lab.textContent=labels[j]
+        const inp=document.createElement('input');inp.type='number';inp.min=0;inp.max=9999;inp.value=obj[k]
+        inp.oninput=()=>{obj[k]=Number(inp.value);changed()}
+        lab.append(inp);div.append(lab)
+      })
+      el.append(div)
+    }
+    row(a,['logic','will','sense'],['逻辑','意志','感知'])
+    row(a.base,[0,1,2,3],names)
+    row(a,['attack','pressure'],['攻击','抗压'])
+    const lab=document.createElement('label')
+    lab.textContent='技能要求'
+    const select=document.createElement('select')
+    select.className='highest';select.add(new Option('无限制',''))
+    for(const t of names)select.add(new Option(t+'严格最高',t))
+    select.value=a.highest
+    select.onchange=()=>{a.highest=select.value;changed()}
+    lab.append(select);el.append(lab)
+    $('people').append(el)
+  })
+  $('addUnit').disabled=d.people.length>=3
+  stock();changed()
+}
+function stock(){
+  $('stock').replaceChildren()
+  $('qty').textContent=Object.values(d.stock).reduce((a,b)=>a+b[0],0)+' 张'
+  showCard()
+  for(const [code,[n,cap]] of Object.entries(d.stock)){
+    const c=data.variants[code],k=c.name,el=document.createElement('div');el.className='item'
+    el.innerHTML='<div class="row"><b class="t'+names.indexOf(c.kind)+'">'+c.kind[0]+'</b><strong>'+k+'</strong><button>−</button><span>'+n+'</span><button>＋</button></div>'+
+      '<div class="row"><select class="level" aria-label="调整一张'+k+'的等级"></select><label>上限 <input type="number" min="1" max="99" value="'+cap+'"></label>'+
+      (c.trait?'<label><input type="checkbox"> 必激活</label>':'')+'</div>'
+    el.querySelector('strong').onclick=()=>{$('choose').value=k;showCard(code);$('cardInfo').parentElement.open=true}
+    const level=el.querySelector('select')
+    for(const next of [k,k+'@2',k+'@3']){
+      const v=data.variants[next]
+      level.add(new Option((v.estimated?'≈':'')+'Lv.'+v.level,next))
+    }
+    level.value=code
+    function removeOne(){
+      if(!--d.stock[code][0])delete d.stock[code]
+      if(!Object.keys(d.stock).some(key=>data.variants[key].name===k))d.required=d.required.filter(x=>x!==k)
+      stock();changed()
+    }
+    level.onchange=()=>{
+      const to=level.value
+      if(d.stock[to]?.[0]>=32){level.value=code;return}
+      d.stock[to]??=[0,cap];d.stock[to][0]++
+      removeOne()
+    }
+    const [minus,plus]=el.querySelectorAll('button')
+    minus.onclick=removeOne
+    plus.disabled=n>=32
+    plus.onclick=()=>{d.stock[code][0]++;stock();changed()}
+    const [num,req]=el.querySelectorAll('input')
+    num.oninput=()=>{d.stock[code][1]=Number(num.value);changed()}
+    if(req){
+      req.checked=d.required.includes(k)
+      req.onchange=()=>{d.required=req.checked?[...d.required,k]:d.required.filter(x=>x!==k);stock();changed()}
+    }
+    $('stock').append(el)
+  }
+}
+function showCard(code){
+  const k=$('choose').value,c=data.variants[code]||data.cards[k]
+  $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')+'。'+c.rule
+  $('cap').disabled=!!d.stock[k]
+  $('cap').value=d.stock[k]?.[1]??({限流:25,摸头闪避:20}[k]||15)
+}
+function traitText(c,logic){
+  const t=c.trait
+  if(typeof t==='string')return t
+  if(t.byLogic){
+    const values=t.byLogic[logic]
+    if(!values)return t.effect+'降低（芯盒逻辑 '+logic+' 暂无实测值）'
+    return t.effect+'（芯盒逻辑 '+logic+'） · 常态 −'+values[0]+'% · '+c.kind+'胜出 −'+values[1]+'%'
+  }
+  const note=t.logic==='浮动'?'（随芯盒逻辑变化）':t.logic!=null?'（样本逻辑 '+t.logic+'）':''
+  return t.effect+note+' · 常态 '+t.normal+' · '+c.kind+'胜出 '+t.win
+}
+function detail(p){
+  const a=r.cards[p], c=data.variants[a.code]
+  const sources=Object.entries(a.sources).map(([k,v])=>k+' +'+v).join(' · ')
+  const buffs=Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')
+  $('detail').textContent=coord(p)+' '+a.name+' Lv.'+c.level+(c.estimated?'（属性估算）':'')+'  '+a.star+'★'+(a.lost?'（溢出 '+a.lost+'）':'')+'\n'+sources+'\n'+
+    (a.near.length?'机体 '+a.near.map(i=>i+1).join('、')+' 获得 '+c.kind+' +'+r.total+'，'+buffs:'未相邻机体，仅结算摆放效果')+
+    '\n'+c.rule+(c.trait?'\n'+(a.active?'已激活':'未激活')+' · '+traitText(c,r.logic):'')
+}
+function draw(){
+  const show=r&&!editing
+  $('title').textContent=show?'推荐摆放  ·  '+r.total+' ★':'编辑芯盒'
+  $('toggle').hidden=!r;$('toggle').textContent=show?'编辑格子':'查看推荐'
+  $('accept').disabled=!show||!r.unlock.length
+  $('tools').hidden=!!show
+  $('board').replaceChildren()
+  const active=new Set([...d.grid].flatMap((c,p)=>'OT'.includes(c)?[p]:[]))
+  const mechs={}
+  if(show){
+    r.unlock.forEach(p=>active.add(p))
+    for(const a of r.people)for(const gap of [0,1,6,7])mechs[a.pos+gap]=a
+  }
+  const rows='123456',cols='ABCDEF'
+  for(let y=-1;y<6;y++)for(let x=-1;x<6;x++){
+    const p=y*6+x
+    if(y<0||x<0){
+      const lab=document.createElement('small');lab.textContent=y<0?(cols[x]||''):rows[y];$('board').append(lab);continue
+    }
+    const b=document.createElement('button'),state=d.grid[p],a=show&&r.cards[p],mech=mechs[p]
+    const edge=!active.has(p)&&state!=='X'&&[p-6,p+6,x>0?p-1:-1,x<5?p+1:-1].some(q=>active.has(q))
+    const special='TS'.includes(state)
+    b.className='cell '+(active.has(p)?'open':edge?'edge':state==='X'?'void':'locked')+(special?' special':'')
+    b.title=coord(p)+' '+tools[state]
+    if(mech){
+      if(p!==mech.pos)continue
+      b.className='cell mech';b.style.gridArea=(y+2)+' / '+(x+2)+' / span 2 / span 2'
+      b.innerHTML='<b>0'+(mech.index+1)+'</b><span>机体　3★</span>'
+    }else if(a){
+      b.className+=' card t'+names.indexOf(data.cards[a.name].kind)
+      b.innerHTML='<strong>'+a.name+'</strong><b>'+a.star+'★</b>'
+      b.onclick=()=>detail(p)
+    }else b.textContent=state==='X'?'×':active.has(p)?'':edge?'+':'·'
+    if(show&&r.unlock.includes(p))b.classList.add('new')
+    if(!show)b.onclick=()=>{d.grid=d.grid.slice(0,p)+brush+d.grid.slice(p+1);changed()}
+    $('board').append(b)
+  }
+  $('legend').textContent=show?'点击卡牌查看加星明细　·　✦ 特殊格':'选上方笔刷后点格子　·　粉框可解锁　·　✦ 特殊格'
+}
+function report(){
+  editing=false;draw()
+  const v=r.values[d.mode],b=r.bonus
+  $('logic').textContent=r.logic
+  status((r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v))
+  const lines=['<section>']
+  if(r.parts){
+    const labels={top3:'最高三项',min:'最低项',attack:'攻击',pressure:'抗压',traits:'特性'}
+    lines.push('<h2>综合评分 <span>'+v.toFixed(2)+' / 100</span></h2><div class="scores">')
+    for(const [k,label] of Object.entries(labels)){
+      const unit=['attack','pressure'].includes(k)?1000:1
+      const peak=r.reference[k]/unit
+      lines.push('<div title="本次最高 '+peak+'">'+label+'<b>'+r.parts[k].toFixed(2)+'<small> / '+data.weights[k]+'</small></b></div>')
+    }
+    lines.push('</div>')
+    $('title').textContent='推荐摆放 · '+r.total+' ★ · '+v.toFixed(2)+' 分'
+  }
+  lines.push('<div class="stats">'+names.map((t,i)=>'<div class="t'+i+'">'+t+'<b>'+r.best[i]+'</b></div>').join('')+'</div>')
+  for(const a of r.people)lines.push('<p><b>机体 '+(a.index+1)+' · '+coord(a.pos)+'</b>　预计攻击 '+a.attack.toFixed(1)+'　抗压 '+a.pressure.toFixed(1)+'<br>'+a.values.join(' / ')+'　'+(d.people[a.index].highest?d.people[a.index].highest+'最高 ✓':'')+'</p>')
+  const unique=[...new Set(r.traits)]
+  lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(unique.join('、')||'无')+'</p><details><summary>查看加成与计分说明</summary>')
+  if(d.box==='聚光灯++')lines.push('<p>聚光灯++　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+'　驻场增伤 +'+b.damage+'%</p>')
+  for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>k+' +'+v+'%').join('　')+'</p>')
+  if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。同名特性只计一次。</p>')
+  if(Object.values(r.cards).some(a=>data.variants[a.code].estimated))lines.push('<p>部分卡牌等级尚无实测面板，使用同类卡的估算比例。</p>')
+  lines.push('</details></section>')
+  $('report').innerHTML=lines.join('')
+  $('legend').textContent+='　·　'+(r.unlock.length?'解锁顺序　'+r.unlock.map(coord).join(' → '):'无需开格')
+  $('detail').textContent=''
+}
+async function run(){
+  const ticket=version
+  $('solve').disabled=true;$('solve').textContent='正在计算…'
+  status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
+  try{
+    let result
+    if(window.solveInBrowser){
+      result=await window.solveInBrowser(d,()=>{if(version===ticket)status('正在本机浏览器试摆，搜索预算 '+d.seconds+' 秒')})
+    }else{
+      const response=await fetch('/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
+      result=await response.json()
+      if(!response.ok&&!result.error)throw Error('Solver request failed')
+    }
+    if(version!==ticket)return
+    if(result.error){status(result.error,true);return}
+    r=result;cache[d.mode]=r;report()
+  }catch(err){
+    console.error('Calculation failed',err)
+    if(ticket===version)status(window.solveInBrowser?'浏览器计算失败，请刷新后重试或使用本机版。':'无法连接计算服务，请确认启动窗口仍在运行。',true)
+  }
+  finally{$('solve').disabled=false;$('solve').textContent='计算推荐摆法'}
+}
+async function init(){
+  data=await (await fetch(window.solveInBrowser?'data.json':'/data')).json()
+
+  for(const t of names)for(const [k,c] of Object.entries(data.cards))if(c.kind===t)$('choose').add(new Option(t+' · '+k,k))
+  $('choose').onchange=()=>showCard()
+  $('add').onclick=()=>{
+    const k=$('choose').value
+    if(!d.stock[k])d.stock[k]=[0,Number($('cap').value)]
+    d.stock[k][0]=Math.min(32,d.stock[k][0]+1);stock();changed()
+  }
+  $('addUnit').onclick=()=>{d.people.push(fresh());form()}
+  for(const [code,text] of Object.entries(tools)){
+    const b=document.createElement('button');b.textContent=text
+    b.onclick=()=>{brush=code;for(const el of $('tools').children)el.classList.toggle('selected',el===b)}
+    $('tools').append(b);if(code===brush)b.click()
+  }
+  for(const id of keys)$(id).oninput=()=>{
+    d[id]=['box','mode'].includes(id)?$(id).value:Number($(id).value)
+    changed(id!=='mode')
+    if(cache[d.mode]){r=cache[d.mode];report()}
+  }
+  $('toggle').onclick=()=>{editing=!editing;$('detail').textContent='';if(editing)draw();else report()}
+  $('accept').onclick=()=>{
+    if(!confirm('仅将推荐解锁格设为开放，并扣除相应次数。继续吗？'))return
+    d.grid=[...d.grid].map((v,i)=>r.unlock.includes(i)?v==='S'?'T':'O':v).join('')
+    d.budget-=r.unlock.length;form()
+  }
+  $('solve').onclick=run
+  $('demo').onclick=()=>{if(confirm('用演示配置替换当前对局？')){d=structuredClone(data.sample);example=true;form()}}
+  $('reset').onclick=()=>{if(confirm('清空机体数据和库存，保留芯盒与解锁状态？')){d.people=[fresh()];d.stock={};d.count=1;d.required=[];example=false;form()}}
+  try{const stored=JSON.parse(localStorage.getItem(key));if(stored){d=stored.d;example=stored.example}}catch{}
+  d??=structuredClone(data.sample)
+  if(!d.scoringVersion){d.mode='mix';d.scoringVersion=2}
+  form()
+}
+init().catch(()=>status('初始化失败，请检查服务并刷新页面。',true))

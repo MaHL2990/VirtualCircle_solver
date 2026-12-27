@@ -1,0 +1,82 @@
+"""仅在本机运行，局面保存在浏览器。"""
+
+import logging
+import sys
+import threading
+import webbrowser
+from pathlib import Path
+from urllib.request import urlopen
+
+from flask import Flask, jsonify, request, send_file
+from rules import CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
+from solver import solve
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 65536
+app.json.ensure_ascii = False
+lock = threading.Lock()
+
+
+@app.get("/")
+def index():
+    return app.send_static_file("index.html")
+
+
+@app.get("/data")
+def data():
+    return jsonify(
+        cards=CARDS,
+        variants=VARIANTS,
+        weights=WEIGHTS,
+        sample=SAMPLE,
+        observed=OBSERVED,
+        bonus=box_bonus("聚光灯++", sum(OBSERVED.values()) + 3, 1),
+    )
+
+
+@app.get("/icons")
+def icons():
+    path = Path(__file__).with_name("local") / "icons.json"
+    return send_file(path) if path.is_file() else jsonify({})
+
+
+@app.post("/solve")
+def optimize():
+    if not request.is_json:
+        return jsonify(error="请使用 JSON 输入"), 400
+    if not lock.acquire(blocking=False):
+        return jsonify(error="上次搜索仍在进行，请稍候"), 409
+    try:
+        return jsonify(solve(request.get_json()))
+    except (ValueError, KeyError, TypeError, IndexError) as exc:
+        msg = (
+            str(exc)
+            if isinstance(exc, ValueError) and not str(exc).isascii()
+            else "输入无效，请检查机体、卡牌和格子"
+        )
+        return jsonify(error=msg), 400
+    except Exception:
+        app.logger.exception("Solver failure")
+        return jsonify(error="求解结果未通过校验，请查看终端"), 500
+    finally:
+        lock.release()
+
+
+if __name__ == "__main__":
+    from werkzeug.serving import make_server
+
+    logging.basicConfig(level=logging.INFO)
+    url = "http://127.0.0.1:5186/"
+    if "--no-browser" not in sys.argv:
+        try:
+            with urlopen(url, timeout=1) as page:
+                if "心得卡配装".encode() in page.read(1024):
+                    webbrowser.open(url)
+                    sys.exit(0)
+        except OSError:
+            pass
+    server = make_server("127.0.0.1", 5186, app, threaded=True)
+    print("Optimizer ready at", url, flush=True)
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(url)
+    server.serve_forever()
