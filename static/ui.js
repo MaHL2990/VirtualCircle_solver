@@ -123,8 +123,10 @@ function traitText(c,logic){
   if(typeof t==='string')return t
   if(t.byLogic){
     const values=t.byLogic[logic]
-    if(!values)return t.effect+'降低（芯盒逻辑 '+logic+' 暂无实测值）'
-    return t.effect+'（芯盒逻辑 '+logic+'） · 常态 −'+values[0]+'% · '+c.kind+'胜出 −'+values[1]+'%'
+    const reduction=c.name==='限流'
+    if(!values)return t.effect+(reduction?'降低':'')+'（芯盒逻辑 '+logic+' 暂无实测值）'
+    const format=v=>reduction?'−'+v+'%':'+'+v
+    return t.effect+'（芯盒逻辑 '+logic+'） · 常态 '+format(values[0])+' · '+c.kind+'胜出 '+format(values[1])
   }
   const note=t.logic==='浮动'?'（随芯盒逻辑变化）':t.logic!=null?'（样本逻辑 '+t.logic+'）':''
   return t.effect+note+' · 常态 '+t.normal+' · '+c.kind+'胜出 '+t.win

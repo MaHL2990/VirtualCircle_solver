@@ -131,7 +131,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 34)
+        self.assertEqual(len(CARDS), 35)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -183,7 +183,7 @@ class TestOptimizer(unittest.TestCase):
         rng = Random(47)
         d = game(range(36), {k: [1, 25] for k in CARDS}, count=1, mode="mix", box="聚光灯++")
         d["people"][0].update(will=650, logic=710, sense=1550)
-        for turn in range(3):
+        for turn in range(len(CARDS) - 32 + 1):
             pos = rng.choice(list(BLOCK))
             keys = list(CARDS)
             layout = dict(
@@ -210,6 +210,25 @@ class TestOptimizer(unittest.TestCase):
             d["people"][1]["sense"] = sense
             r = solve(d, ({0: 0, 1: 3}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [3 + bonus, 1 + bonus, 1, 3, 1])
+
+    def test_escape_route(self):
+        stock = {"逃跑路线": [1, 25], "摸头闪避": [1, 20], "钢铁意志": [1, 15]}
+        d = game(range(36), stock, mode="star", required=["逃跑路线"])
+        d["grid"] = "OOT" + "O" * 33
+        for logic, others, stars in [
+            (200, {}, [3]),
+            (199, {5: "摸头闪避"}, [4, 4]),
+            (200, {5: "摸头闪避"}, [6, 6]),
+            (200, {5: "钢铁意志"}, [6, 4]),
+            (200, {5: "摸头闪避", 4: "钢铁意志"}, [3, 3, 1]),
+            (200, {11: "摸头闪避"}, [3, 1]),
+        ]:
+            with self.subTest(logic=logic, others=others):
+                d["people"][0]["logic"] = logic
+                layout = {2: "逃跑路线", **others}
+                r = solve(d, ({0: 0}, layout, []))
+                self.assertEqual([r["cards"][p]["star"] for p in layout], stars)
+                self.assertEqual(r["people"][0]["buffs"]["同核减伤"], 0.9)
 
     def test_brute_force(self):
         cells = {0, 1, 2, 6, 7, 8, 12, 13}
@@ -313,8 +332,8 @@ class TestOptimizer(unittest.TestCase):
     def test_api(self):
         c = app.test_client()
         data = c.get("/data").json
-        self.assertEqual(len(data["cards"]), 34)
-        self.assertEqual(len(data["variants"]), 102)
+        self.assertEqual(len(data["cards"]), len(CARDS))
+        self.assertEqual(len(data["variants"]), 3 * len(CARDS))
         with c.get("/icons") as icons:
             self.assertIsInstance(icons.json, dict)
             self.assertLessEqual(icons.json.keys(), data["cards"].keys())
@@ -337,7 +356,11 @@ class TestOptimizer(unittest.TestCase):
         self.assertIsNone(cards["钢铁意志"]["trait"])
         self.assertEqual(cards["暴言@2"]["bonuses"], {"攻击": 43, "抗压": 43, "抗压穿透": 15})
         self.assertEqual(cards["限流"]["trait"]["byLogic"]["415"], [9.1, 30.1])
-        self.assertTrue(cards["中门对狙@2"]["estimated"])
+        self.assertFalse(cards["中门对狙@2"]["estimated"])
+        self.assertEqual(cards["中门对狙@2"]["bonuses"], {"攻击": 43, "抗压": 43, "抗压穿透": 15})
+        self.assertFalse(cards["全防住了@2"]["estimated"])
+        self.assertEqual(cards["全防住了@2"]["bonuses"], {"抗压": 57, "攻击": 32})
+        self.assertTrue(cards["逃跑路线@2"]["estimated"])
         for code, value in [("限流", 20), ("限流@2", 30), ("限流@3", 40)]:
             self.assertFalse(cards[code]["estimated"])
             self.assertEqual(cards[code]["bonuses"]["驻场加成"], value)

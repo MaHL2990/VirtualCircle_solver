@@ -306,6 +306,11 @@ def score(d, units, placed, extra):
             case "中门对狙":
                 give(2, matching([p] + COL[p]))
                 give(sense // 800, matching([p] + ROW[p], "破招"))
+            case "逃跑路线":
+                row = matching([p] + ROW[p])
+                if len(row) == 2:
+                    give(3, row)
+                give(2 * (l >= 200), matching(row, "闪避"))
             case "限流":
                 column = matching([p] + COL[p])
                 if len(column) == 2:

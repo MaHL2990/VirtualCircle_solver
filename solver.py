@@ -93,6 +93,7 @@ def upper_stars(d):
             "摸头闪避": 3 + 2 * (sense >= 120),
             "心之壁": 2 * min(6, cards) + 3 * min(6, same) * (will >= 480),
             "中门对狙": 2 * min(6, cards) + (total // 800) * min(6, same),
+            "逃跑路线": 6 * (cards >= 2) + 2 * min(6, same) * (logic >= 200),
             "限流": 6 + total // 400,
             "意志轰炸": 2,
             "逻辑走位": 2,
@@ -509,6 +510,10 @@ def solve(d, fixed=None):
                 case "中门对狙":
                     spread([p] + COL[p], 2)
                     spread([p] + ROW[p], quotient(800), "破招")
+                case "逃跑路线":
+                    others = count(ROW[p])
+                    spread([p] + ROW[p], 3 * (atleast(others) - atleast(others, 2)))
+                    spread([p] + ROW[p], 2 * threshold("logic", 200), "闪避")
                 case "限流":
                     others = count(COL[p])
                     spread([p] + COL[p], 3 * (atleast(others) - atleast(others, 2)))
