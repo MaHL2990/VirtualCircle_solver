@@ -123,7 +123,7 @@ function showCard(code){
   const k=$('choose').value,c=data.variants[code]||data.cards[k]
   $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')+'。'+c.rule
   $('cap').disabled=!!d.stock[k]
-  $('cap').value=d.stock[k]?.[1]??({限流:25,掌控节奏:25,摸头闪避:20,自在极意:20,奖池叠加:20}[k]||15)
+  $('cap').value=d.stock[k]?.[1]??({限流:25,掌控节奏:25,正面压制:25,摸头闪避:20,自在极意:20,奖池叠加:20}[k]||15)
 }
 function traitText(c,logic){
   const t=c.trait
@@ -135,7 +135,8 @@ function traitText(c,logic){
     const format=v=>reduction?'−'+v+'%':t.normal?.endsWith('%')?v+'%':'+'+v
     return t.effect+'（芯盒逻辑 '+logic+'） · 常态 '+format(values[0])+' · '+c.kind+'胜出 '+format(values[1])
   }
-  const note=t.logic==='浮动'?'（随芯盒逻辑变化）':t.logic!=null?'（样本逻辑 '+t.logic+'）':''
+  const note=c.name==='正面压制'?'（截图样本，随芯盒逻辑提升）':
+    t.logic==='浮动'?'（随芯盒逻辑变化）':t.logic!=null?'（样本逻辑 '+t.logic+'）':''
   return t.effect+note+' · 常态 '+t.normal+' · '+c.kind+'胜出 '+t.win
 }
 function detail(p){
@@ -143,7 +144,7 @@ function detail(p){
   const sources=Object.entries(a.sources).map(([k,v])=>k+' +'+v).join(' · ')
   const buffs=Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')
   $('detail').textContent=coord(p)+' '+a.name+' Lv.'+c.level+(c.estimated?'（属性估算）':'')+'  '+a.star+'★'+(a.lost?'（溢出 '+a.lost+'）':'')+'\n'+sources+'\n'+
-    (a.near.length?'机体 '+a.near.map(i=>i+1).join('、')+' 获得 '+c.kind+' +'+r.total+'，'+buffs:'未相邻机体，仅结算摆放效果')+
+    (a.near.length?'机体 '+a.near.map(i=>i+1).join('、')+' 获得 '+c.kind+' +'+r.total+'，'+buffs:'未相邻机体，不提供相邻属性加成')+
     '\n'+c.rule+(c.trait?'\n'+(a.active?'已激活':'未激活')+' · '+traitText(c,r.logic):'')
 }
 function draw(){

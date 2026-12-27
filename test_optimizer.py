@@ -152,7 +152,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 39)
+        self.assertEqual(len(CARDS), 40)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -262,6 +262,35 @@ class TestOptimizer(unittest.TestCase):
             d["people"][1]["sense"] = sense
             r = solve(d, ({0: 0, 1: 3}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [3 + bonus, 1 + bonus, 1, 3, 1])
+
+    def test_zhengmian_yazhi(self):
+        name = "正面压制"
+        stock = {name: [1, 25], "会心一击": [3, 20], "钢铁意志": [1, 15]}
+        d = game(range(36), stock, mode="star")
+        # C1 紧邻机体。同行多张会心卡也只触发一次全盘加星，异类卡不受益。
+        for others, stars in [
+            ([], [4, 1, 1]),
+            ([4], [5, 1, 2, 5]),
+            ([3, 4], [5, 1, 2, 5, 5]),
+        ]:
+            layout = {2: name, 5: "钢铁意志", 35: "会心一击", **dict.fromkeys(others, "会心一击")}
+            r = solve(d, ({0: 0}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], stars)
+            self.assertEqual(r["traits"], [])
+            self.assertEqual(r["people"][0]["buffs"], {"攻击": 2.8, "抗压": 2.9, "连携加成": 1.8})
+            self.assertEqual(r["people"][0]["values"][2], r["total"])
+
+        # 两张同名卡叠加。只有远离机体的 F1 是特殊格，须能满足必激活。
+        d = game([], {name: [2, 25]}, grid="OOOXXT" + "OOXXXX" + "X" * 24,
+                 required=[name], mode="star", seconds=1)
+        self.assertEqual(upper_stars(d), 21)
+        for calculate in (solve, solve_browser):
+            r = calculate(d)
+            self.assertEqual(r["total"], 21)
+            self.assertEqual(r["cards"][5]["near"], [])
+            self.assertTrue(r["cards"][5]["active"])
+            self.assertFalse(r["cards"][2]["active"])
+            self.assertEqual(r["metrics"]["traits"], 1)
 
     def test_jiangchi_diejia(self):
         name = "奖池叠加"

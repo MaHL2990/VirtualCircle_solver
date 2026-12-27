@@ -29,6 +29,8 @@ def variants():
         placement = "；".join(
             f"{p['when']}，{p.get('target', '自身')} +{p['stars']}★" for p in src["placement"]
         )
+        if src["trait"] and src["trait"].get("specialOnly"):
+            placement += "；放在特殊格上即可激活特性"
         for level in (1, 2, 3):
             buffs = {}
             defensive = src["kind"] in ("格挡", "闪避")
@@ -274,6 +276,11 @@ def score(d, units, placed, extra):
                 give(3 * bool(near) + 3 * (w >= 300))
             case "奖池叠加":
                 give(2 * len(same))
+            case "正面压制":
+                others = matching(ROW[p], "会心")
+                give(3, [p] + others)
+                if others:
+                    give(1, matching(placed, "会心"))
             case "心眼":
                 give(4 * bool(matching(COL[p], "会心")) + 2 * (w >= 100))
             case "提前待机":
@@ -338,7 +345,8 @@ def score(d, units, placed, extra):
         name = card["name"]
         raw = sum(sources[p].values())
         star = min(raw, d["stock"][code][1])
-        active = bool(d["grid"][p] in "TS" and CARDS[name]["trait"] and adjacent[p])
+        trait = card["trait"]
+        active = bool(d["grid"][p] in "TS" and trait and (adjacent[p] or trait.get("specialOnly")))
         if active:
             traits.append(name)
         cards[p] = dict(

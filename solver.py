@@ -74,6 +74,7 @@ def upper_stars(d):
             "无法选中": 6,
             "会心一击": 3 + 3 * (will >= 300),
             "奖池叠加": 2 * min(4, same - 1),
+            "正面压制": 3 * min(6, same) + same * (same > 1),
             "心眼": 4 * (same > 1) + 2 * (will >= 100),
             "提前待机": 4 + logic // 300,
             "年功序列": same + cards * ((total >= 600) + (total >= 1500)),
@@ -457,9 +458,10 @@ def solve(d, fixed=None):
         n = sum(adj[p, i] for i in ids)
         near = atleast(n)
         if grid[p] in "TS":
-            for name, b in x[p].items():
-                if VARIANTS[name]["trait"]:
-                    active[VARIANTS[name]["name"]].append(gate(b, near))
+            for code, b in x[p].items():
+                card = VARIANTS[code]
+                if trait := card["trait"]:
+                    active[card["name"]].append(b if trait.get("specialOnly") else gate(b, near))
         if box == "聚光灯++":
             income[p].append(sum(a["will"] // 200 * adj[p, i] for i, a in enumerate(people)))
         elif box == "三角进攻":
@@ -532,6 +534,9 @@ def solve(d, fixed=None):
                     val += 3 * near + 3 * threshold("will", 300)
                 case "奖池叠加":
                     val += 2 * count(N4[p], t)
+                case "正面压制":
+                    spread([p] + ROW[p], 3, t)
+                    spread(cells, atleast(count(ROW[p], t)), t)
                 case "心眼":
                     val += 4 * atleast(count(COL[p], t)) + 2 * threshold("will", 100)
                 case "提前待机":
