@@ -243,7 +243,15 @@ class TestOptimizer(unittest.TestCase):
                 layout = {2: "逃跑路线", **others}
                 r = solve(d, ({0: 0}, layout, []))
                 self.assertEqual([r["cards"][p]["star"] for p in layout], stars)
-                self.assertEqual(r["people"][0]["buffs"]["同核减伤"], 0.9)
+                self.assertEqual(r["people"][0]["buffs"]["同接减伤"], 0.9)
+
+    def test_live_damage_reduction(self):
+        for wall, expected in [("心之壁", 2.7), ("心之壁@2", 3.1)]:
+            with self.subTest(wall=wall):
+                layout = {2: wall, 8: "抱头蹲防", 12: "逃跑路线"}
+                d = game(range(36), {k: [1, 25] for k in layout.values()})
+                r = score(d, {0: 0}, layout, [])
+                self.assertEqual(r["people"][0]["buffs"]["同接减伤"], expected)
 
     def test_brute_force(self):
         cells = {0, 1, 2, 6, 7, 8, 12, 13}
@@ -401,7 +409,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(cards["暴言@2"]["bonuses"], {"攻击": 43, "抗压": 43, "抗压穿透": 15})
         self.assertEqual(cards["限流"]["trait"]["byLogic"]["415"], [9.1, 30.1])
         self.assertFalse(cards["心之壁"]["estimated"])
-        self.assertEqual(cards["心之壁"]["bonuses"], {"抗压": 38, "攻击": 21, "间接减伤": 9})
+        self.assertEqual(cards["心之壁"]["bonuses"], {"抗压": 38, "攻击": 21, "同接减伤": 9})
         self.assertFalse(cards["中门对狙@2"]["estimated"])
         self.assertEqual(cards["中门对狙@2"]["bonuses"], {"攻击": 43, "抗压": 43, "抗压穿透": 15})
         self.assertFalse(cards["全防住了@2"]["estimated"])

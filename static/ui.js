@@ -208,7 +208,7 @@ function report(){
   lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(unique.join('、')||'无')+'</p><details><summary>查看加成与计分说明</summary>')
   if(d.box==='聚光灯++')lines.push('<p>聚光灯++　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+'　驻场增伤 +'+b.damage+'%</p>')
   for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>k+' +'+v+'%').join('　')+'</p>')
-  if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。同名特性只计一次。</p>')
+  if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
   if(Object.values(r.cards).some(a=>data.variants[a.code].estimated))lines.push('<p>部分卡牌等级尚无实测面板，使用同类卡的估算比例。</p>')
   lines.push('</details></section>')
   $('report').innerHTML=lines.join('')
