@@ -4,7 +4,7 @@ from itertools import permutations
 from random import Random
 
 from rules import BOXES, WEIGHTS, rating, CARDS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
-from solver import solve, solve_browser, upper_stars
+from solver import seed, solve, solve_browser, upper_stars
 from app import app
 
 
@@ -103,6 +103,27 @@ class TestOptimizer(unittest.TestCase):
         r = solve(dict(SAMPLE, mode="sum"))
         self.assertEqual((r["total"], r["values"]["sum"], r["unlock"]), (57, 456, []))
         self.assertTrue(r["optimal"])
+
+    def test_star_seed(self):
+        # 此盘原先限时回退时，总星试摆只有 80 星，综合评分能找到 89 星。
+        names = ("意念合一 摸头闪避 意志轰炸 洞察要害 记仇 全面戒备 年功序列 限流 全防住了 "
+                 "洞察破绽 意志武器 灵活走位 提前待机 抱头蹲防 狮子防守 中门对狙 磨刀石 感知防线")
+        d = dict(SAMPLE, mode="star", stock={name: [1, 20] for name in names.split()})
+        result = seed(d, [], {})
+        self.assertGreaterEqual(result["total"], 89)
+        self.assertEqual(result["total"], result["values"]["star"])
+
+    def test_star_hint(self):
+        d = game([0, 1, 6, 7], {"钢铁意志@3": [1, 15]}, mode="star", budget=1, seconds=1)
+        d["grid"] = "OOL" + d["grid"][3:]
+        d["starHint"] = dict(units=[[0, 0]], cards=[[2, "钢铁意志@3"]], unlock=[2], total=999)
+        # 即使来不及再试摆，也能用原布局重新结算，忽略外部星数。
+        for r in (seed(d, [], {}, deadline=0), solve(d), solve_browser(d)):
+            self.assertEqual((r["total"], r["unlock"]), (8, [2]))
+            self.assertNotIn("parts", r)
+        d["budget"] = 0
+        with self.assertRaisesRegex(ValueError, "解锁"):
+            seed(d, [], {}, deadline=0)
 
     def test_bounds(self):
         rng = Random(19)

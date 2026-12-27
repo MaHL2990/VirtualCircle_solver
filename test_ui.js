@@ -3,9 +3,32 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
 const cards=require('./cards.json')
-// 暂停初始化的数据请求，单独检查卡牌详情。
-const traitText=runInNewContext(readFileSync('static/ui.js','utf8')+'\ntraitText',{
+// 暂停初始化的数据请求，单独检查界面逻辑。
+const {traitText,rememberResult,solveInput,cache}=runInNewContext(readFileSync('static/ui.js','utf8')+`
+d={mode:'star'}
+;({traitText,rememberResult,solveInput,cache})`,{
   window:{},fetch:()=>new Promise(()=>{})
+})
+
+test('切换目标和重算保留本局最高星，不沿用综合评分的最优标记',()=>{
+  const mix={total:89,unlock:[2],people:[{index:0,pos:0}],cards:{2:{code:'钢铁意志@3'}},
+    parts:{traits:15},optimal:true}
+  const low={total:80,unlock:[]}
+  rememberResult('mix',mix)
+  assert.equal(cache.star.optimal,false)
+  assert.equal(cache.star.parts,null)
+  assert.deepEqual(JSON.parse(JSON.stringify(solveInput().starHint)),{
+    units:[[0,0]],cards:[[2,'钢铁意志@3']],unlock:[2]
+  })
+  assert.equal(rememberResult('star',low).total,89)
+  assert.equal(cache.mix,mix)
+  assert.equal(mix.parts.traits,15)
+  const better={total:94,unlock:[2]}
+  assert.equal(rememberResult('star',better),better)
+  rememberResult('mix',{...mix,total:95})
+  assert.equal(cache.star.total,95)
+  rememberResult('star',{total:95,unlock:[]})
+  assert.equal(cache.star.unlock.length,0)
 })
 
 test('按芯盒逻辑区分点数、百分比倍率和百分比降低',()=>{

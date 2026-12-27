@@ -3,7 +3,7 @@
 import random
 from itertools import combinations
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from rules import (
     BLOCK,
     BOXES,
@@ -137,17 +137,41 @@ def finish_mix(result, limits, floors):
     result["reference"] = limits
 
 
+def swaps(cards, avail, stock):
+    for a, b in combinations(sorted(avail), 2):
+        if cards.get(a) != cards.get(b):
+            yield {b if p == a else a if p == b else p: k for p, k in cards.items()}
+    if stock:
+        used = Counter(cards.values())
+        for code, (qty, _) in stock.items():
+            if used[code] < qty:
+                for p in sorted(avail):
+                    if cards.get(p) != code:
+                        yield cards | {p: code}
+
+
 def seed(d, pool_results, floors, *, rng=None, deadline=None):
     """用几轮合法的试摆和交换提供初始下界，避免大盘限时搜索时没有结果。"""
     if rng is None:
         rng = random.Random(42)
     best, key = None, d["mode"]
     mixing = key == "mix"
+    thorough = key in ("mix", "star")
     reference = dict.fromkeys(WEIGHTS, 0)
+
+    # 只复用摆法，星数和合法性按当前对局重新结算。
+    if key == "star" and d.get("starHint"):
+        hint = d["starHint"]
+        units, cards, extra = dict(hint["units"]), dict(hint["cards"]), hint["unlock"]
+        check(all(type(p) is int and 0 <= p < 36 for p in [*units, *units.values(), *cards, *extra]))
+        best = score(d, units, cards, extra)
+        pool_results.append(best)
 
     def rank(r):
         if not r:
             return float("-inf")
+        if key == "star":
+            return 37 * r["total"] - len(r["unlock"])
         if not mixing:
             return r["values"][key]
         return mix_value(r, reference, floors)
@@ -163,7 +187,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
     anchors.sort(reverse=True)
 
     pool = [k for k, (n, _) in d["stock"].items() for _ in range(n)]
-    for attempt in range(54 if mixing else 35):
+    for attempt in range(54 if thorough else 35):
         if deadline is not None and time.perf_counter() >= deadline:
             break
         focus = (
@@ -210,7 +234,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
         )
         layout = dict(zip(cells, names))
         current = None
-        for turn in range(21 if mixing else 8):
+        for turn in range(21 if thorough else 8):
             trial = layout.copy()
             if turn and len(cells) > 1:
                 a, b = rng.sample(cells, 2)
@@ -233,6 +257,8 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 layout, current = trial, result
             if not best or (rank(result), result["total"]) > (rank(best), best["total"]):
                 best = result
+        if key == "star" and current:
+            pool_results.append(current)
     if pool_results and (deadline is None or time.perf_counter() < deadline):
         # 对领先的不同布阵逐对换卡，让短时搜索也能利用已解锁的特殊格。
         leaders = []
@@ -245,32 +271,34 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
             leaders.append(candidate)
             if len(leaders) >= 5:
                 break
-        for candidate in leaders:
+        for i, candidate in enumerate(leaders):
             units = {a["index"]: a["pos"] for a in candidate["people"]}
             extra = candidate["unlock"]
             avail = open_cells(d).union(extra).difference(*(BLOCK[p] for p in units.values()))
             if len(avail) > 20:
                 continue
+            # 对总星最高的布阵再尝试换入库存里未上场的卡。
+            reserves = d["stock"] if key == "star" and i == 0 else None
             for step in range(3):
                 before = candidate
                 cards = {p: a["code"] for p, a in candidate["cards"].items()}
-                for a, b in combinations(sorted(avail), 2):
+                for trial in swaps(cards, avail, reserves):
                     if deadline is not None and time.perf_counter() >= deadline:
                         break
-                    if cards.get(a) == cards.get(b):
-                        continue
-                    trial = {b if p == a else a if p == b else p: k for p, k in cards.items()}
                     try:
                         r = score(d, units, trial, extra)
                     except ValueError:
                         continue
-                    for k, v in r["metrics"].items():
-                        reference[k] = max(reference[k], v)
-                    pool_results.append(r)
+                    if mixing:
+                        for k, v in r["metrics"].items():
+                            reference[k] = max(reference[k], v)
+                        pool_results.append(r)
                     if rank(r) > rank(candidate):
                         candidate = r
                 if before is candidate:
                     break
+            if key == "star":
+                pool_results.append(candidate)
         best = max(pool_results, key=rank)
     return trim(d, best) if best else None
 

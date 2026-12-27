@@ -185,12 +185,33 @@ function draw(){
   }
   $('legend').textContent=show?'点击卡牌查看加星明细　·　✦ 特殊格':'选上方笔刷后点格子　·　粉框可解锁　·　✦ 特殊格'
 }
+function rememberResult(mode,result){
+  if(mode!=='star')cache[mode]=result
+  const prev=cache.star
+  // 全盘最多解锁 36 格，同星优先少解锁。
+  const rank=a=>37*a.total-a.unlock.length
+  if(prev&&rank(prev)>rank(result))return cache[mode]
+  if(prev&&rank(prev)===rank(result)&&(mode!=='star'||prev.optimal))return cache[mode]
+  // 其他目标的最优性和综合分不适用于总星。
+  cache.star=mode==='star'?result:{...result,parts:null,optimal:false,reused:true}
+  return cache[mode]
+}
+function solveInput(){
+  const best=cache.star
+  if(d.mode!=='star'||!best)return d
+  return {...d,starHint:{
+    units:best.people.map(a=>[a.index,a.pos]),
+    cards:Object.entries(best.cards).map(([p,c])=>[Number(p),c.code]),
+    unlock:best.unlock
+  }}
+}
 function report(){
   editing=false;draw()
   $('boxRule').textContent=boxInfo(r.people.length,r.total)
   const v=r.values[d.mode],b=r.bonus
   $('logic').textContent=r.logic
-  status((r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v))
+  status(r.reused?'沿用其他目标找到的高星摆法，点击计算可继续搜索总星。':
+    (r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v))
   const lines=['<section>']
   if(r.parts){
     lines.push('<h2>综合评分 <span>'+v.toFixed(2)+' / 100</span></h2><div class="scores">')
@@ -233,17 +254,18 @@ async function run(){
   $('solve').disabled=true;$('solve').textContent='正在计算…'
   status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
+    const input=solveInput()
     let result
     if(window.solveInBrowser){
-      result=await window.solveInBrowser(d,()=>{if(version===ticket)status('正在本机浏览器试摆，搜索预算 '+d.seconds+' 秒')})
+      result=await window.solveInBrowser(input,()=>{if(version===ticket)status('正在本机浏览器试摆，搜索预算 '+d.seconds+' 秒')})
     }else{
-      const response=await fetch('/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
+      const response=await fetch('/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
       result=await response.json()
       if(!response.ok&&!result.error)throw Error('Solver request failed')
     }
     if(version!==ticket)return
     if(result.error){status(result.error,true);return}
-    r=result;cache[d.mode]=r;report()
+    r=rememberResult(d.mode,result);report()
   }catch(err){
     console.error('Calculation failed',err)
     if(ticket===version)status(window.solveInBrowser?'浏览器计算失败，请刷新后重试或使用本机版。':'无法连接计算服务，请确认启动窗口仍在运行。',true)
@@ -268,14 +290,16 @@ async function init(){
     input.oninput=()=>{
       if(input.value==='')delete d.minScores[k]
       else d.minScores[k]=Number(input.value)
-      changed()
+      delete cache.mix
+      changed(false)
     }
     field.append(input);$('limitFields').append(field)
   }
   $('clearLimits').onclick=()=>{
     d.minScores={}
     for(const input of $('limitFields').querySelectorAll('input'))input.value=''
-    changed()
+    delete cache.mix
+    changed(false)
   }
   desc.mix=`拼点共 ${w.top3+w.min} 分（前三项 ${w.top3}，最低项 ${w.min}），攻击 ${w.attack}，抗压 ${w.pressure}，不同特性共 ${w.traits} 分。每项按本次找到的最高值折算。`
   for(const name of Object.keys(data.boxes))$('box').add(new Option(name))
@@ -305,7 +329,7 @@ async function init(){
     d[id]=['box','mode'].includes(id)?$(id).value:Number($(id).value)
     const initial=id==='box'&&data.boxes[d.box].pve
     if(initial)d.grid=initial
-    changed(id!=='mode')
+    changed(id!=='mode'&&id!=='seconds')
     if(initial)status('已载入「'+d.box+'」联赛初始盘面。请核对剩余解锁次数。')
     if(cache[d.mode]){r=cache[d.mode];report()}
   }
