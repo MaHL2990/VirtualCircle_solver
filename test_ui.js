@@ -33,6 +33,7 @@ test('切换目标和重算保留本局最高星，不沿用综合评分的最�
 
 test('按芯盒逻辑区分点数、百分比倍率和百分比降低',()=>{
   const show=(name,logic)=>traitText({name,...cards[name]},logic)
+  assert.equal(show('掌控节奏',200),'每回合开始时增加爆点进度（随芯盒逻辑变化） · 常态 +15–30 点 · 闪避胜出 +40–80 点')
   assert.match(show('逃跑路线',0),/常态 \+400 · 闪避胜出 \+1500$/)
   assert.match(show('意念合一',235),/常态 \+154 · 会心胜出 \+528$/)
   assert.match(show('心之壁',0),/常态 120% · 格挡胜出 533\.3%$/)

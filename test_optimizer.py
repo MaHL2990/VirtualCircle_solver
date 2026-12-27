@@ -152,7 +152,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 37)
+        self.assertEqual(len(CARDS), 38)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -262,6 +262,28 @@ class TestOptimizer(unittest.TestCase):
             d["people"][1]["sense"] = sense
             r = solve(d, ({0: 0, 1: 3}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [3 + bonus, 1 + bonus, 1, 3, 1])
+
+    def test_zhangkong_jiezou(self):
+        name = "掌控节奏"
+        stock = {name: [1, 25], "摸头闪避": [2, 20], "钢铁意志": [1, 15]}
+        d = game(range(36), stock, count=2, mode="star", grid="T" + "O" * 35)
+        d["people"] = [dict(d["people"][0], sense=s) for s in (500, 300, 1600)]
+        layout = {0: name, 2: "摸头闪避", 5: "钢铁意志", 35: "摸头闪避"}
+        for sense, bonus in [(299, 0), (300, 2), (1100, 4)]:
+            d["people"][1]["sense"] = sense
+            r = solve(d, ({0: 6, 1: 9}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], [3 + bonus, 3 + bonus, 3, 1])
+            self.assertEqual(r["traits"], [name])
+            self.assertEqual(r["people"][0]["buffs"], {"抗压": 3.8, "攻击": 2.1, "同接减伤": 0.9})
+        # 远离机体时仍按上阵总感知加星，同时相邻两台也只触发一次同行加星。
+        r = solve(d, ({0: 18, 1: 21}, layout, []))
+        self.assertEqual([r["cards"][p]["star"] for p in layout], [5, 5, 1, 1])
+        self.assertEqual(r["traits"], [])
+        d["stock"] = {name: [1, 25]}
+        # 选感知最高的两台（1100 + 1600）验证星数上界。
+        r = solve(d, ({1: 0, 2: 3}, {2: name}, []))
+        self.assertEqual(r["cards"][2]["star"], 9)
+        self.assertEqual(upper_stars(d), r["total"])
 
     def test_escape_route(self):
         stock = {"逃跑路线": [1, 25], "摸头闪避": [1, 20], "钢铁意志": [1, 15]}

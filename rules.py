@@ -315,6 +315,9 @@ def score(d, units, placed, extra):
             case "中门对狙":
                 give(2, matching([p] + COL[p]))
                 give(sense // 800, matching([p] + ROW[p], "破招"))
+            case "掌控节奏":
+                give(2 * bool(near), matching([p] + ROW[p]))
+                give(2 * (sense // 800), matching([p] + ROW[p], "闪避"))
             case "逃跑路线":
                 row = matching([p] + ROW[p])
                 if len(row) == 2:
