@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from flask import Flask, jsonify, request, send_file
-from rules import CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
+from rules import BOXES, CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
 from solver import solve
 
 app = Flask(__name__)
@@ -25,6 +25,7 @@ def index():
 @app.get("/data")
 def data():
     return jsonify(
+        boxes=BOXES,
         cards=CARDS,
         variants=VARIANTS,
         weights=WEIGHTS,

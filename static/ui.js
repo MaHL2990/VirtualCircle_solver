@@ -12,13 +12,27 @@ function save(){
 function status(msg,bad=false){
   $('status').textContent=msg;$('status').className=bad?'error':''
 }
+function boxInfo(count,total){
+  const box=data.boxes[d.box]
+  if(d.box==='村好剑'){
+    const stars=total==null?'满 50★':total>=50?'已达 50★':'还差 '+(50-total)+'★'
+    const team=count===1?'需至少 2 台，当前未满足':'至少 2 台'
+    return box.note+'游刃有余（'+stars+'）在对抗克制时，于对抗后提升对应属性。百炼成钢（'+team+'）在 2 号位登场后提升全队驻场增伤。两项战斗效果不计分。'
+  }
+  if(!box.units)return box.note
+  const state=count?count===box.units?'人数符合':'人数不符，未加星':'按实际上阵数结算'
+  return '上阵 '+box.units+' 台时，'+box.note+' +'+box.stars+'★。'+state+'。仅计社区记录的加星，其他专属效果待核。'
+}
 function changed(clear=true){
   version++;r=null;editing=true
   if(clear)cache={}
   $('report').innerHTML='';$('detail').textContent=''
   $('explain').textContent=desc[d.mode]
+  $('boxRule').textContent=boxInfo(d.count)
+  $('presets').hidden=!data.boxes[d.box].pve
+  $('pvp').hidden=!data.boxes[d.box].pvp
   $('logic').textContent=d.people.length===1||d.count===d.people.length?d.people.reduce((n,a)=>n+a.logic,0):'求解后显示'
-  status(example?'演示沿用截图的开放范围。卡名、属性和被遮挡的特殊格需按实况核对。':'修改后点击计算。粉框可解锁，带 ✦ 的格子可激活特性。')
+  status(example?'演示对局。请核对持卡、机体属性和盘面。':'修改后点击计算。粉框可解锁，带 ✦ 的格子可激活特性。')
   draw();save()
 }
 function form(){
@@ -164,6 +178,7 @@ function draw(){
 }
 function report(){
   editing=false;draw()
+  $('boxRule').textContent=boxInfo(r.people.length,r.total)
   const v=r.values[d.mode],b=r.bonus
   $('logic').textContent=r.logic
   status((r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v))
@@ -217,6 +232,16 @@ async function run(){
 async function init(){
   data=await (await fetch(window.solveInBrowser?'data.json':'/data')).json()
 
+  for(const name of Object.keys(data.boxes))$('box').add(new Option(name))
+  for(const id of ['pattern','pve','pvp'])$(id).onclick=()=>{
+    const box=data.boxes[d.box],pattern=id==='pattern'
+    const grid=pattern?CardScan.pattern(d.grid,box.pve):box[id]
+    const msg=pattern?'替换特殊格底纹，保留开放、锁定和禁用状态':'用'+$(id).textContent+'盘面覆盖当前格子（含禁用格）'
+    if(!confirm(d.box+' · '+msg+'，保留剩余解锁次数、机体和持卡。继续吗？'))return
+    d.grid=grid
+    changed()
+    status('已套用'+d.box+(pattern?'底纹':$(id).textContent+'盘面')+'。请核对剩余解锁次数。')
+  }
   for(const t of names)for(const [k,c] of Object.entries(data.cards))if(c.kind===t)$('choose').add(new Option(t+' · '+k,k))
   $('choose').onchange=()=>showCard()
   $('add').onclick=()=>{
@@ -233,6 +258,7 @@ async function init(){
   for(const id of keys)$(id).oninput=()=>{
     d[id]=['box','mode'].includes(id)?$(id).value:Number($(id).value)
     changed(id!=='mode')
+    if(id==='box'&&data.boxes[d.box].pve)status('已切换芯盒规则，保留当前盘面。可仅套底纹或载入初始盘面。')
     if(cache[d.mode]){r=cache[d.mode];report()}
   }
   $('toggle').onclick=()=>{editing=!editing;$('detail').textContent='';if(editing)draw();else report()}

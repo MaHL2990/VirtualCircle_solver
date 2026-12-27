@@ -6,6 +6,8 @@ import time
 from collections import defaultdict
 from rules import (
     BLOCK,
+    BOXES,
+    CORNERS,
     VARIANTS,
     WEIGHTS,
     rating,
@@ -46,8 +48,14 @@ def upper_stars(d):
     cards = min(32, sum(qty.values()))
     ceiling = 3 * size
     ring_loss = 0
+    preset = BOXES[d["box"]]
     if d["box"] == "聚光灯++":
         ceiling += min(8, cards) * sum(sorted((a["will"] // 200 for a in team), reverse=True)[:size])
+    elif d["box"] == "村好剑":
+        ceiling += min(cards, 8 * size) * (will // 200)
+    elif "units" in preset and (d["count"] or 1) <= preset["units"] <= size:
+        # 自动上阵时也要覆盖只上两台触发区域骑士的情况。
+        ceiling += cards * preset["stars"]
     for code, (n, _) in stock.items():
         k = VARIANTS[code]["name"]
         same = qty[VARIANTS[code]["kind"]]
@@ -379,6 +387,12 @@ def solve(d, fixed=None):
 
     income = defaultdict(list)
     active = defaultdict(list)
+    box = d["box"]
+    preset = BOXES[box]
+    if "units" in preset:
+        enabled = new()
+        m.add(sum(used) == preset["units"]).only_enforce_if(enabled)
+        m.add(sum(used) != preset["units"]).only_enforce_if(~enabled)
     for p in cells:
         n = sum(adj[p, i] for i in ids)
         near = atleast(n)
@@ -386,8 +400,16 @@ def solve(d, fixed=None):
             for name, b in x[p].items():
                 if VARIANTS[name]["trait"]:
                     active[VARIANTS[name]["name"]].append(gate(b, near))
-        if d["box"] == "聚光灯++":
+        if box == "聚光灯++":
             income[p].append(sum(a["will"] // 200 * adj[p, i] for i, a in enumerate(people)))
+        elif box == "三角进攻":
+            income[p].append(preset["stars"] * gate(enabled, atleast(n, 2)))
+        elif box == "合锋破阵":
+            corners = [q for q in CORNERS & positions.keys() if BLOCK[q].intersection(N4[p])]
+            touched = sum(unit[i][q] for q in corners for i in ids)
+            income[p].append(preset["stars"] * gate(enabled, atleast(touched)))
+        elif box == "区域骑士" and grid[p] in "TS":
+            income[p].append(preset["stars"] * enabled)
 
         def count(area, t=None):
             return sum((typ[q, t] if t else has[q]) for q in area if q in x)
@@ -404,6 +426,9 @@ def solve(d, fixed=None):
 
         def threshold(key, k):
             return atleast(sum(adj[p, i] for i, a in enumerate(people) if a[key] >= k))
+
+        if box == "村好剑":
+            income[p].append(highest("will", 200))
 
         for code, b in x[p].items():
             name = VARIANTS[code]["name"]

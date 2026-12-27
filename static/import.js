@@ -46,7 +46,13 @@
       const [image,templates]=await Promise.all([createImageBitmap(file),loadTemplates()])
       try{
         if(ticket!==seq)return
-        draft=CardScan.analyze(image,Object.keys(data.cards),templates,learned,example?'':d.grid)
+        const previous=example&&d.grid===data.sample.grid?'':d.grid
+        const boxes=Object.keys(data.boxes).filter(k=>data.boxes[k].pve)
+        draft=CardScan.analyze(image,Object.keys(data.cards),templates,learned,previous,boxes)
+        draft.original=draft.board.map(t=>t.state).join('')
+        $('scanBox').replaceChildren(new Option('原底纹 · '+d.box,''))
+        for(const k of boxes)$('scanBox').add(new Option(k+(k===draft.preset?' · 待核':''),k))
+        $('scanBox').value=draft.preset
       } finally {image.close()}
       $('preview').hidden=false
       $('scanHint').textContent='盘面 '+draft.onBoard+' 张，右侧 '+(draft.seen.length-draft.onBoard)+' 张。请核对底纹、遮挡格和卡名。未显示的卡牌无法识别。'
@@ -59,7 +65,7 @@
         if(group){group.n++;group.items.push(a)}
         else groups.push({...a,items:[a],n:1})
       }
-      drawGrid();drawCards();summary()
+      applyPattern();drawCards();summary()
     }catch(err){
       if(ticket!==seq)return
       console.error('Screenshot import failed',err)
@@ -67,6 +73,14 @@
         '图片解码失败，请重新截图或选择 PNG、JPEG 文件。':'导入失败，请刷新页面或重启配装服务后再试。')
     }
   }
+  function applyPattern(){
+    const name=$('scanBox').value
+    const current=draft.board.map(t=>t.state).join('')
+    const grid=CardScan.pattern(current,name?data.boxes[name].pve:draft.original)
+    draft.board.forEach((t,p)=>{t.state=grid[p]})
+    drawGrid()
+  }
+  $('scanBox').onchange=()=>{applyPattern();summary()}
   for(const [code,label] of Object.entries(tools)){
     const b=document.createElement('button');b.textContent=label
     b.onclick=()=>{
@@ -137,7 +151,7 @@
       else board.push([item.place,g.name,g.cap])
     }
     const grid=draft.board.map(t=>t.state).join('')
-    const state=JSON.stringify([grid,Number($('scanBudget').value),board.sort()])
+    const state=JSON.stringify([$('scanBox').value||d.box,grid,Number($('scanBudget').value),board.sort()])
     const complete=!pending&&!invalid&&groups.every(g=>g.n===g.items.length)
       &&side.length>0&&Object.keys(side).length===side.length
     let merged=null
@@ -195,6 +209,7 @@
       learned=learned.slice(0,150)
       try {localStorage.setItem(memoryKey,JSON.stringify(learned))} catch {}
     }
+    d.box=$('scanBox').value||d.box
     d.grid=draft.board.map(t=>t.state).join('')
     d.stock=stock;d.budget=Number(budget.value)
     lastScan=draft.scan&&{...draft.scan,stock,inventory:JSON.stringify(stock)}

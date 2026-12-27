@@ -3,7 +3,13 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
-const {stitch}=runInNewContext(readFileSync('static/scan.js','utf8')+'\nCardScan')
+const {pattern,stitch}=runInNewContext(readFileSync('static/scan.js','utf8')+'\nCardScan')
+
+test('套用芯盒底纹时保留锁定、开放和禁用状态',()=>{
+  assert.equal(pattern('OOTTLSSLX','STLOOTLTS'),'TTOOLSLSX')
+  const sword='LLSLLL'+'LLLSLL'+'TOOOSL'+'LSOOLS'+'LLSLLL'+'LLLSLL'
+  assert.equal(pattern(sword.replaceAll('S','L').replaceAll('T','O'),sword),sword)
+})
 
 test('两屏重叠三行，正反顺序和重复导入均保留 20 张',()=>{
   const all=[...'ABCDEF'+'GHIJKLMME'+'DJEEB']

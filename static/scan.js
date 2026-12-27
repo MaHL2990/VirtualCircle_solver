@@ -142,7 +142,7 @@ const CardScan = (() => {
   }
   const fonts=new Map()
   function printed(text,font,width){
-    const k=text+font
+    const k=width+':'+text+':'+font
     if(!fonts.has(k)){
       const c=canvas(190,50),ctx=c.getContext('2d')
       ctx.fillRect(0,0,c.width,c.height)
@@ -172,13 +172,27 @@ const CardScan = (() => {
     return readText(mask,names,['24px "Microsoft YaHei"','24px SimHei','24px SimSun'],64)
   }
   function budget(c){
-    const mask=glyph(crop(c,828,34,44,41),(r,g,b)=>Math.min(r,g,b)>188,36)
-    const hit=readText(mask,Array.from({length:37},(_,i)=>String(i)),['900 30px Arial','bold 28px "Microsoft YaHei"','900 32px "Arial Black"'],36)
-    return hit.loss<.26&&hit.gap>.018?Number(hit.name):null
+    const white=(r,g,b)=>Math.min(r,g,b)>188
+    const styles=['900 30px Arial','bold 28px "Microsoft YaHei"','900 32px "Arial Black"']
+    const numbers=Array.from({length:37},(_,i)=>String(i))
+    const hit=readText(glyph(crop(c,828,34,44,41),white,36),numbers,styles,36)
+    if(hit.loss<.26&&hit.gap>.018)return Number(hit.name)
+    // 两位数整体字形相近时，分别复核十位和个位。
+    if(hit.loss<.2&&hit.name.length===2){
+      for(let i=0;i<2;i++){
+        const digit=readText(glyph(crop(c,828+i*22,34,22,41),white,18),numbers.slice(0,10),styles,18)
+        if(digit.name!==hit.name[i]||digit.loss>.2||digit.gap<.018)return null
+      }
+      return Number(hit.name)
+    }
+    return null
   }
 
-  function analyze(src,names,templates,learned,previous=''){
+  function analyze(src,names,templates,learned,previous='',boxes=[]){
     const box=locate(src),c=normalize(src,box)
+    const title=glyph(crop(c,205,32,170,43),(r,g,b)=>Math.min(r,g,b)>188)
+    const hit=boxes.length>1?readText(title,boxes,['bold 30px "Microsoft YaHei"','bold 30px SimHei','bold 30px SimSun'],64):{}
+    const preset=hit.loss<.22&&hit.gap>.06?hit.name:''
     const seen=[],board=[]
     function card(face,cap,place,side,slot){
       const code=icon(face)
@@ -244,7 +258,15 @@ const CardScan = (() => {
     }
     const onBoard=seen.filter(a=>!a.side).length
     if(board.filter(a=>a.covered).length>15||board.every(a=>a.state==='L'))throw Error('画面不完整，请使用芯盒全屏截图。')
-    return {board,seen,onBoard,budget:budget(c),box}
+    return {board,seen,onBoard,budget:budget(c),box,preset}
+  }
+  // 版型仅决定底纹，解锁进度以截图或当前对局为准。
+  function pattern(grid,layout){
+    return [...grid].map((v,p)=>{
+      if(v==='X')return v
+      const special='ST'.includes(layout[p])
+      return 'OT'.includes(v)?(special?'T':'O'):(special?'S':'L')
+    }).join('')
   }
   // 只沿三列卡栏的整行滚动。重叠区必须完全一致，排列有歧义时不累加。
   function stitch(previous,current){
@@ -263,5 +285,5 @@ const CardScan = (() => {
     }
     return match
   }
-  return {analyze,diff,label,stitch}
+  return {analyze,diff,label,stitch,pattern}
 })()

@@ -3,7 +3,7 @@ from copy import deepcopy
 from itertools import permutations
 from random import Random
 
-from rules import WEIGHTS, rating, CARDS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
+from rules import BOXES, WEIGHTS, rating, CARDS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
 from solver import solve, solve_browser, upper_stars
 from app import app
 
@@ -22,6 +22,75 @@ def game(cells, stock, **kw):
 
 
 class TestOptimizer(unittest.TestCase):
+    def test_box_grids(self):
+        self.assertEqual(app.test_client().get("/data").json["boxes"], BOXES)
+        for name, box in BOXES.items():
+            if name == "通用":
+                continue
+            self.assertEqual("pvp" in box, name in ("三角进攻", "合锋破阵", "区域骑士"))
+            for mode in ("pve", "pvp"):
+                if mode not in box:
+                    continue
+                grid = box[mode]
+                self.assertEqual(len(grid), 36)
+                self.assertLessEqual(set(grid), set("OTLS"))
+                opened = {p for p, v in enumerate(grid) if v in "OT"}
+                self.assertEqual(len(opened), 10 if mode == "pvp" else 6 if name == "村好剑" else 4)
+                self.assertTrue(any(b <= opened for b in BLOCK.values()))
+                special = {p for p, v in enumerate(grid) if v in "ST"}
+                self.assertEqual(len(special), 8 if name == "村好剑" else 12)
+                self.assertEqual(special, {p for p, v in enumerate(box["pve"]) if v in "ST"})
+
+    def test_box_stars(self):
+        # C1 夹在两台之间，A3 只邻接角落机体，F1 只邻接非角落机体，F6 远离机体。
+        layout = dict.fromkeys([2, 12, 5, 35], "钢铁意志")
+        d = game(range(36), {"钢铁意志": [4, 12]}, count=0)
+        d["people"] *= 3
+        d["grid"] = "OOT" + "O" * 32 + "S"
+        for box, count, stars in [
+            ("三角进攻", 3, [12, 3, 3, 1]),
+            ("三角进攻", 2, [3, 3, 3, 1]),
+            ("合锋破阵", 3, [8, 8, 3, 1]),
+            ("合锋破阵", 2, [3, 3, 3, 1]),
+            ("区域骑士", 2, [7, 3, 3, 5]),
+            ("区域骑士", 3, [3, 3, 3, 1]),
+            # 机体意志均为 400，夹在两台之间也只取一次最高值。
+            ("村好剑", 3, [5, 5, 5, 1]),
+        ]:
+            with self.subTest(box=box, count=count):
+                d.update(box=box, budget=1)
+                units = dict(enumerate([0, 3, 20][:count]))
+                r = solve(d, (units, layout, [35]))
+                self.assertEqual([r["cards"][p]["star"] for p in layout], stars)
+                self.assertLessEqual(r["total"], upper_stars(d))
+                if box == "三角进攻" and count == 3:
+                    self.assertEqual(r["cards"][2]["sources"][box], 10)
+                    self.assertEqual(r["cards"][2]["lost"], 1)
+
+    def test_box_search(self):
+        d = game([0, 1, 2, 3, 4, 6, 7, 9, 10, 24, 25, 30, 31],
+                 {"钢铁意志": [1, 15]}, count=3, box="三角进攻", mode="star", seconds=1)
+        d["people"] *= 3
+        for calculate in (solve, solve_browser):
+            self.assertEqual(calculate(d)["total"], 22)
+
+    def test_sword(self):
+        from rules import LABEL, open_cells
+
+        grid = BOXES["村好剑"]["pve"]
+        self.assertEqual([LABEL[p] for p, v in enumerate(grid) if v in "TS"],
+                         ["C1", "D2", "A3", "E3", "B4", "F4", "C5", "D6"])
+        self.assertEqual(open_cells({"grid": grid}), {12, 13, 14, 15, 20, 21})
+        # C1 同时邻接两台，A3 只邻接第一台，F6 无邻接。未上阵机体不参与。
+        d = game(range(36), {"钢铁意志": [3, 15]}, count=2, box="村好剑")
+        d["people"] = [dict(d["people"][0], will=w) for w in (199, 400, 9999)]
+        layout = dict.fromkeys([2, 12, 35], "钢铁意志")
+        for will, expected in [(199, 0), (200, 1), (399, 1), (400, 2)]:
+            d["people"][0]["will"] = will
+            r = solve(d, ({0: 0, 1: 3}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], [5, 3 + expected, 1])
+            self.assertEqual(r["cards"][2]["sources"]["初心共鸣"], 2)
+
     def test_browser(self):
         d = game([0, 1, 2, 6, 7], {"钢铁意志": [1, 15]}, seconds=1)
         r = solve_browser(d)

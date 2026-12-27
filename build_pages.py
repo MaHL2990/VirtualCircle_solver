@@ -8,7 +8,7 @@ import tarfile
 from pathlib import Path
 from urllib.request import urlopen
 
-from rules import CARDS, SAMPLE, VARIANTS, WEIGHTS
+from rules import BOXES, CARDS, SAMPLE, VARIANTS, WEIGHTS
 
 
 def build():
@@ -20,7 +20,7 @@ def build():
         shutil.copyfile(name, site / name)
     for name in ("style.css", "ui.js", "scan.js", "import.js", "pages.js", "worker.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
-    data = dict(cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)
+    data = dict(boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)
     (site / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     html = Path("static/index.html").read_text(encoding="utf-8")
     html = html.replace('<script src="static/ui.js">', '<script src="static/pages.js"></script>\n<script src="static/ui.js">')

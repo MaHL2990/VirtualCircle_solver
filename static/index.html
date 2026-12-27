@@ -14,10 +14,10 @@
 <div id="preview" hidden>
   <div class="scanPanel">
     <div>
-      <h2 id="gridCount"></h2>
+      <h2><span id="gridCount"></span><select id="scanBox" aria-label="芯盒与底纹"></select></h2>
       <div id="scanGrid"></div>
       <div id="brushes"></div>
-      <p>选择笔刷后点格子修正。绿色为开放，✦ 为特殊，? 表示机体遮挡，沿用已有底纹。</p>
+      <p>选芯盒可套用底纹，再用笔刷修正。绿色为开放，✦ 为特殊，? 表示机体遮挡。</p>
       <div class="row"><b>剩余解锁</b><input type="number" id="scanBudget" min="0" max="36"><span id="budgetHint"></span></div>
     </div>
     <div>
@@ -37,10 +37,16 @@
 <main>
 <aside>
 <section><h2>芯盒设置</h2>
-<div class="line"><label>芯盒<select id="box"><option>聚光灯++</option><option>通用</option></select></label>
+<div class="line"><label>芯盒<select id="box"></select></label>
 <label>剩余解锁<input id="budget" type="number" min="0" max="36"></label></div>
 <div class="line"><label>上阵数量<select id="count"></select></label>
 <label>芯盒逻辑<output id="logic"></output></label></div>
+<p id="boxRule"></p>
+<div id="presets" class="row">
+<button id="pattern">仅套底纹</button>
+<button id="pve">联赛初始</button>
+<button id="pvp">时空杯初始</button>
+</div>
 </section>
 <section><h2>候选机体 <button id="addUnit">＋ 机体</button></h2>
 <div id="people"></div><p>填配装前的数值。攻击 40、抗压 400 为暂估，可修改。</p></section>

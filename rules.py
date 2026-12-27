@@ -70,7 +70,37 @@ def rating(metrics, reference):
     }
 
 
-# 开放、开放特殊、锁定、锁定特殊、禁用
+# 社区版型来源见 README。逐行记录，O/T 为开放普通/特殊，L/S 为锁定普通/特殊，X 禁用。
+BOXES = {
+    "聚光灯++": dict(
+        pve="LLSLLL" "LLSSLL" "LSOOSS" "SSOOSL" "LLSSLL" "LLLSLL",
+        note="相邻机体每满 200 意志给卡 +1★。单机体额外获得攻防和驻场增伤。",
+    ),
+    "村好剑": dict(
+        pve="LLSLLL" "LLLSLL" "TOOOSL" "LSOOLS" "LLSLLL" "LLLSLL",
+        note="初心共鸣按相邻机体的最高意志计算，每满 200 点给这张卡 +1★。",
+    ),
+    "三角进攻": dict(
+        pve="LSLLSL" "LLSSLL" "LSOOSL" "LSOOSL" "SLLLLS" "LSLLSL",
+        pvp="LSLLSL" "LOTSLL" "LTOOSL" "LSOOTL" "SLLOOS" "LSLLSL",
+        units=3, stars=10, note="同时相邻至少 2 台机体的卡",
+    ),
+    "合锋破阵": dict(
+        pve="LLSSLL" "LLLSLL" "SSOOSL" "LSOOSS" "LLSLLL" "LLSSLL",
+        pvp="LLSSLL" "LOOSLL" "STOOSL" "LSOOTS" "LLSOOL" "LLSSLL",
+        units=3, stars=5, note="相邻角落机体的卡",
+    ),
+    "区域骑士": dict(
+        pve="LLLLSL" "LSLSLL" "SLLLLS" "LSSOTL" "SLLOOS" "LLSSLL",
+        pvp="LLLLSL" "LSLSLL" "SLOOLS" "LSTOTL" "SLLOOT" "LLSSOO",
+        units=2, stars=4, note="特殊格上的卡",
+    ),
+    "通用": dict(note="保留当前盘面，不计算芯盒专属加成。"),
+}
+# 用 2×2 机体左上格标记四个角落。
+CORNERS = {0, 4, 24, 28}
+
+
 SAMPLE = dict(
     grid="LLSLLLLLOOLLOOOOOSTOOOOLLLOOLLLLLSLL",
     budget=2,
@@ -123,7 +153,7 @@ def validate(d):
         and set(d["grid"]) <= set("OTLSX"),
         "请设置 6×6 芯盒",
     )
-    check(d["box"] in ("聚光灯++", "通用"))
+    check(isinstance(d["box"], str) and d["box"] in BOXES, "未知芯盒")
     check(num(d["budget"], 36) and num(d["seconds"], 120) and d["seconds"] >= 1)
     check(d["mode"] in ("star", "sum", "top3", "min", "mix"))
     check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= 3)
@@ -178,6 +208,8 @@ def score(d, units, placed, extra):
     for name, qty in Counter(placed.values()).items():
         check(name in d["stock"] and qty <= d["stock"][name][0], "超出持卡数")
     team = {i: d["people"][i] for i in units}
+    box = d["box"]
+    preset = BOXES[box]
     sense = sum(a["sense"] for a in team.values())
     adjacent = {p: [i for i, q in units.items() if BLOCK[q].intersection(N4[p])] for p in placed}
     sources = {p: {} for p in placed}
@@ -200,8 +232,17 @@ def score(d, units, placed, extra):
         same = matching(N4[p], kind[p])
         a, around = matching(N4[p]), matching(N8[p])
         give(card["level"], label="入盘")
-        if d["box"] == "聚光灯++":
+        if box == "聚光灯++":
             give(sum(team[i]["will"] // 200 for i in near), label="星光引力")
+        elif box == "村好剑":
+            give(w // 200, label="初心共鸣")
+        elif len(team) == preset.get("units"):
+            if (
+                (box == "三角进攻" and len(near) >= 2)
+                or (box == "合锋破阵" and any(units[i] in CORNERS for i in near))
+                or (box == "区域骑士" and d["grid"][p] in "TS")
+            ):
+                give(preset["stars"], label=box)
         match name:
             case "暴言":
                 give(2 + 2 * len(a))
