@@ -156,6 +156,13 @@ def validate(d):
     check(isinstance(d["box"], str) and d["box"] in BOXES, "未知芯盒")
     check(num(d["budget"], 36) and num(d["seconds"], 120) and d["seconds"] >= 1)
     check(d["mode"] in ("star", "sum", "top3", "min", "mix"))
+    floors = d.get("minScores", {}) if d["mode"] == "mix" else {}
+    check(isinstance(floors, dict) and floors.keys() <= WEIGHTS.keys(), "请检查最低分项目")
+    for k, value in floors.items():
+        check(
+            type(value) in (int, float) and 0 <= value <= WEIGHTS[k] and round(value, 2) == value,
+            f"最低分须在 0 到该项满分（{WEIGHTS[k]} 分）之间，最多两位小数",
+        )
     check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= 3)
     check(num(d["count"], len(d["people"])), "固定上阵数不能超过候选机体数")
     for a in d["people"]:

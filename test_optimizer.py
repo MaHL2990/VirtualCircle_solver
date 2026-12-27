@@ -263,6 +263,34 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(sum(rating(values, limits).values()), 715000)
         self.assertEqual(rating(values, dict(limits, traits=0))["traits"], 0)
 
+    def test_min_scores(self):
+        d = game([0, 1, 6, 7], {}, seconds=1)
+        d["people"] = [
+            dict(d["people"][0], base=[100, 100, 100, 20], attack=40),
+            dict(d["people"][0], base=[50, 50, 50, 20], attack=80),
+        ]
+        # 第一台总分更高，攻击恰好 7.50 分。提高 0.01 分就只能选第二台。
+        self.assertEqual(solve(dict(d, minScores={"attack": 7.5}))["people"][0]["index"], 0)
+        floors = dict(top3=22.5, min=10, attack=7.51, pressure=15, traits=0)
+        for calculate in (solve, solve_browser):
+            r = calculate(dict(d, minScores=floors))
+            self.assertEqual(r["people"][0]["index"], 1)
+            self.assertEqual(r["parts"], dict(top3=22.5, min=10, attack=15, pressure=15, traits=0))
+            with self.assertRaisesRegex(ValueError, "最低分"):
+                calculate(dict(d, minScores=dict(floors, top3=22.51)))
+        with self.assertRaisesRegex(ValueError, "最低分"):
+            solve(dict(d, minScores={"traits": 0.01}))
+        self.assertEqual(solve(dict(d, mode="sum", minScores={"traits": 15}))["values"]["sum"], 320)
+
+    def test_invalid_min_scores(self):
+        client = app.test_client()
+        d = game([0, 1, 6, 7], {})
+        for floors in ([], {"other": 1}, {"attack": True}, {"min": 10.01}, {"traits": -1}, {"top3": 1.001}):
+            with self.subTest(floors=floors):
+                response = client.post("/solve", json=dict(d, minScores=floors))
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("最低分", response.json["error"])
+
     def test_skill(self):
         d = game([0, 1, 6, 7], {})
         d["people"][0].update(highest="格挡", base=[132, 132, 44, 80])
@@ -276,6 +304,7 @@ class TestOptimizer(unittest.TestCase):
     def test_levels_and_traits(self):
         d = game([0, 1, 2, 6, 7, 8], {"限流": [1, 25], "限流@3": [1, 25]}, required=["限流"])
         d["grid"] = "OOTXXXOOT" + "X" * 27
+        d["minScores"] = {"traits": 15}
         d["people"][0].update(logic=415, will=538, sense=159)
         r = solve(d)
         # 两张限流分别向本列两张卡加 3 星，特性分只算一次。

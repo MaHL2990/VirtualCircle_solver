@@ -1,5 +1,6 @@
 const $=id=>document.getElementById(id)
 const names=['破招','格挡','会心','闪避'], keys=['box','budget','count','mode','seconds']
+const scoreLabels={top3:'最高三项',min:'最低项',attack:'攻击',pressure:'抗压',traits:'特性'}
 const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
 const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。'}
 const key='xuhuan.v1', coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
@@ -28,6 +29,9 @@ function changed(clear=true){
   if(clear)cache={}
   $('report').innerHTML='';$('detail').textContent=''
   $('explain').textContent=desc[d.mode]
+  $('scoreLimits').hidden=d.mode!=='mix'
+  const active=Object.entries(scoreLabels).filter(([k])=>d.minScores[k]>0)
+  $('limitSummary').textContent=active.length?active.map(([k,label])=>label+' ≥ '+d.minScores[k]).join(' · '):'（可选）'
   $('boxRule').textContent=boxInfo(d.count)
   $('presets').hidden=!data.boxes[d.box].pve
   $('pvp').hidden=!data.boxes[d.box].pvp
@@ -39,6 +43,8 @@ function form(){
   d.people.forEach(a=>{a.attack??=40;a.pressure??=400;a.highest??=''})
   $('count').innerHTML='<option value="0">自动选择</option>'+d.people.map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 台</option>').join('')
   for(const id of keys)$(id).value=d[id]
+  d.minScores??={}
+  for(const input of $('limitFields').querySelectorAll('input'))input.value=d.minScores[input.name]??''
   d.scoringVersion=2
   $('people').replaceChildren()
   d.people.forEach((a,i)=>{
@@ -187,9 +193,8 @@ function report(){
   status((r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v))
   const lines=['<section>']
   if(r.parts){
-    const labels={top3:'最高三项',min:'最低项',attack:'攻击',pressure:'抗压',traits:'特性'}
     lines.push('<h2>综合评分 <span>'+v.toFixed(2)+' / 100</span></h2><div class="scores">')
-    for(const [k,label] of Object.entries(labels)){
+    for(const [k,label] of Object.entries(scoreLabels)){
       const unit=['attack','pressure'].includes(k)?1000:1
       const peak=r.reference[k]/unit
       lines.push('<div title="本次最高 '+peak+'">'+label+'<b>'+r.parts[k].toFixed(2)+'<small> / '+data.weights[k]+'</small></b></div>')
@@ -215,6 +220,15 @@ function report(){
   $('detail').textContent=''
 }
 async function run(){
+  if(d.mode==='mix'){
+    const invalid=$('limitFields').querySelector('input:invalid')
+    if(invalid){
+      $('scoreLimits').open=true
+      invalid.reportValidity()
+      status(scoreLabels[invalid.name]+'最低分请填 0 到 '+invalid.max+'，最多两位小数。',true)
+      return
+    }
+  }
   const ticket=version
   $('solve').disabled=true;$('solve').textContent='正在计算…'
   status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
@@ -246,6 +260,23 @@ async function init(){
   }
 
   const w=data.weights
+  for(const [k,label] of Object.entries(scoreLabels)){
+    const field=document.createElement('label')
+    field.textContent=label+' / '+w[k]
+    const input=document.createElement('input')
+    Object.assign(input,{name:k,type:'number',min:0,max:w[k],step:0.01,placeholder:'不限'})
+    input.oninput=()=>{
+      if(input.value==='')delete d.minScores[k]
+      else d.minScores[k]=Number(input.value)
+      changed()
+    }
+    field.append(input);$('limitFields').append(field)
+  }
+  $('clearLimits').onclick=()=>{
+    d.minScores={}
+    for(const input of $('limitFields').querySelectorAll('input'))input.value=''
+    changed()
+  }
   desc.mix=`拼点共 ${w.top3+w.min} 分（前三项 ${w.top3}，最低项 ${w.min}），攻击 ${w.attack}，抗压 ${w.pressure}，不同特性共 ${w.traits} 分。每项按本次找到的最高值折算。`
   for(const name of Object.keys(data.boxes))$('box').add(new Option(name))
   for(const id of ['pattern','pve','pvp'])$(id).onclick=()=>{

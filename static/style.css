@@ -133,4 +133,8 @@ small{color:#acafc9;align-self:center;text-align:center;font:12px Consolas}
 .scores b{display:block;font-size:15px;color:#302c53}
 .scores small{color:#797d92;font-size:11px}
 .note label{margin-top:10px}
+#limitFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px;margin-bottom:10px}
+#limitFields input:invalid{border-color:#b7244b;background:#fff4f6}
+#limitSummary{font-size:12px}
+#clearLimits{font-size:12px;padding:4px 8px}
 @media(max-width:560px){.scores small{display:block}.boardpanel #title{font-size:15px}}

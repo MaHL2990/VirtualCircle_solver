@@ -107,7 +107,35 @@ def upper_stars(d):
     return ceiling
 
 
-def seed(d, pool_results, *, rng=None, deadline=None):
+def score_floors(d):
+    if d["mode"] != "mix":
+        return {}
+    return {k: round(v * 10000) for k, v in d.get("minScores", {}).items() if v > 0}
+
+
+def mix_value(result, reference, floors):
+    parts = rating(result["metrics"], reference)
+    # 未达标的试摆按总缺口排序，便于继续换卡。最终只接受非负分。
+    if floors:
+        gap = sum(max(0, v - parts[k]) for k, v in floors.items())
+        if gap:
+            return -gap
+    return sum(parts.values())
+
+
+def finish_mix(result, limits, floors):
+    # 搜索期间基准可能提高，必须按最终基准复核，包括限时回退的试摆。
+    parts = rating(result["metrics"], limits)
+    check(
+        all(parts[k] >= v for k, v in floors.items()),
+        "限时内未找到满足各项最低分的摆法，请降低要求或延长搜索时间",
+    )
+    result["parts"] = {k: v / 10000 for k, v in parts.items()}
+    result["values"]["mix"] = sum(parts.values()) / 10000
+    result["reference"] = limits
+
+
+def seed(d, pool_results, floors, *, rng=None, deadline=None):
     """用几轮合法的试摆和交换提供初始下界，避免大盘限时搜索时没有结果。"""
     if rng is None:
         rng = random.Random(42)
@@ -117,10 +145,10 @@ def seed(d, pool_results, *, rng=None, deadline=None):
 
     def rank(r):
         if not r:
-            return -1
+            return float("-inf")
         if not mixing:
             return r["values"][key]
-        return sum(rating(r["metrics"], reference).values())
+        return mix_value(r, reference, floors)
 
     # 部分试摆先向特殊格集中的位置扩展，剩余试摆保留随机性。
     anchors = []
@@ -254,14 +282,15 @@ def solve_browser(d):
     limits = dict.fromkeys(WEIGHTS, 0)
     leaders = []
     mode = d["mode"]
+    floors = score_floors(d)
 
     def rank(a):
-        value = sum(rating(a["metrics"], limits).values()) if mode == "mix" else a["values"][mode]
+        value = mix_value(a, limits, floors) if mode == "mix" else a["values"][mode]
         return value, a["total"], -len(a["unlock"])
 
     while time.perf_counter() < deadline:
         batch = []
-        best = seed(d, batch, rng=rng, deadline=deadline)
+        best = seed(d, batch, floors, rng=rng, deadline=deadline)
         if not best:
             continue
         if mode != "mix":
@@ -274,10 +303,7 @@ def solve_browser(d):
     check(leaders, "限时内未找到摆法，请检查技能和必激活条件、延长搜索时间或改用本机版")
     result = trim(d, leaders[0])
     if mode == "mix":
-        parts = rating(result["metrics"], limits)
-        result["parts"] = {k: v / 10000 for k, v in parts.items()}
-        result["values"]["mix"] = sum(parts.values()) / 10000
-        result["reference"] = limits
+        finish_mix(result, limits, floors)
     result.update(optimal=False, fallback=True, elapsed=round(time.perf_counter() - start, 2))
     return result
 
@@ -289,7 +315,8 @@ def solve(d, fixed=None):
     start = time.perf_counter()
     candidates = []
     mixing = d["mode"] == "mix"
-    initial = seed(d, candidates) if fixed is None else None
+    floors = score_floors(d)
+    initial = seed(d, candidates, floors) if fixed is None else None
     m = cp_model.CpModel()
     people, stock, grid = d["people"], d["stock"], d["grid"]
     new = lambda: m.new_bool_var("")
@@ -612,11 +639,13 @@ def solve(d, fixed=None):
     if len(stock) * len(cells) >= 240:
         solver.parameters.cp_model_presolve = False
 
-    def search(expr, seconds):
+    def search(expr, seconds, *, constrained=False):
         m.maximize(expr)
         solver.parameters.max_time_in_seconds = max(0.02, seconds)
         status = solver.solve(m)
         if status == cp_model.INFEASIBLE:
+            if constrained:
+                raise ValueError("没有同时满足各项最低分的摆法，请降低要求")
             if initial:
                 raise RuntimeError("Seed conflicts with model")
             raise ValueError("没有合法摆法，请检查技能要求、必选特性和可解锁格数")
@@ -657,14 +686,24 @@ def solve(d, fixed=None):
         for k, weight in WEIGHTS.items():
             limit = reference[k]
             if not limit:
+                # 基准为零时，只有找到正值才可能满足该项最低分。
+                if k in floors:
+                    m.add(options[k] >= 1)
                 continue
             term = m.new_int_var(0, 10**11, "")
             m.add_division_equality(term, options[k] * (weight * 10000) + limit // 2, limit)
+            if k in floors:
+                m.add(term >= floors[k])
             terms.append(term)
         target = sum(terms) if terms else total
-        if candidates:
-            m.add(target >= max(sum(rating(a["metrics"], reference).values()) for a in candidates))
-        r, ok = search(target * tie + total * 37 - sum(extra.values()), deadline - time.perf_counter())
+        lower = max((mix_value(a, reference, floors) for a in candidates), default=-1)
+        if lower >= 0:
+            m.add(target >= lower)
+        r, ok = search(
+            target * tie + total * 37 - sum(extra.values()),
+            deadline - time.perf_counter(),
+            constrained=bool(floors),
+        )
         if r:
             candidates.append(r)
         check(candidates, "限时内没有找到可行解，请检查技能要求或延长搜索时间")
@@ -672,13 +711,10 @@ def solve(d, fixed=None):
         exact &= ok and (reference == limits or fixed is not None)
 
         def rank(a):
-            return (sum(rating(a["metrics"], limits).values()), a["total"], -len(a["unlock"]))
+            return (mix_value(a, limits, floors), a["total"], -len(a["unlock"]))
 
         result = max(candidates, key=rank)
-        parts = rating(result["metrics"], limits)
-        result["parts"] = {k: v / 10000 for k, v in parts.items()}
-        result["values"]["mix"] = sum(parts.values()) / 10000
-        result["reference"] = limits
+        finish_mix(result, limits, floors)
         bound = None
     else:
         target = options[d["mode"]]
