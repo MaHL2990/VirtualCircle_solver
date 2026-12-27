@@ -132,7 +132,7 @@ function traitText(c,logic){
     const values=t.byLogic[logic]
     const reduction=c.name==='限流'
     if(!values)return t.effect+(reduction?'降低':'')+'（芯盒逻辑 '+logic+' 暂无实测值）'
-    const format=v=>reduction?'−'+v+'%':'+'+v
+    const format=v=>reduction?'−'+v+'%':t.normal?.endsWith('%')?v+'%':'+'+v
     return t.effect+'（芯盒逻辑 '+logic+'） · 常态 '+format(values[0])+' · '+c.kind+'胜出 '+format(values[1])
   }
   const note=t.logic==='浮动'?'（随芯盒逻辑变化）':t.logic!=null?'（样本逻辑 '+t.logic+'）':''

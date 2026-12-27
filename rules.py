@@ -299,7 +299,7 @@ def score(d, units, placed, extra):
                 give(5 * bool(matching(ROW[p], kind[p])))
             case "全面戒备":
                 give(3 * bool(near) + 3 * (l >= 300))
-            case "逻辑瞄准" | "感知防线" | "意志避险":
+            case "洞察破绽" | "逻辑瞄准" | "感知防线" | "意志避险":
                 give(3 * bool(matching(ROW[p], kind[p])))
             case "意念合一":
                 give(2 * bool(near) + 3 * (len(near) >= 2))

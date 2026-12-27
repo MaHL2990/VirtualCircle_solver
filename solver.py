@@ -83,6 +83,7 @@ def upper_stars(d):
             "鲸落": 2 * min(9, cards) + min(9, same) * (sense // 500),
             "贴贴": (8 if size > 1 else 3) + sense // 400,
             "联动": 2 + 3 * min(9, cards) * (same > 1),
+            "洞察破绽": 3 * (same > 1),
             "逻辑瞄准": 3,
             "意志避险": 3,
             "记仇": 5,
@@ -523,7 +524,7 @@ def solve(d, fixed=None):
                     val += 5 * atleast(count(ROW[p], t))
                 case "全面戒备":
                     val += 3 * near + 3 * threshold("logic", 300)
-                case "逻辑瞄准" | "感知防线" | "意志避险":
+                case "洞察破绽" | "逻辑瞄准" | "感知防线" | "意志避险":
                     val += 3 * atleast(count(ROW[p], t))
                 case "意念合一":
                     val += 2 * near + 3 * atleast(n, 2)

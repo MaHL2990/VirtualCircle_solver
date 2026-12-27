@@ -131,7 +131,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 35)
+        self.assertEqual(len(CARDS), 36)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -200,6 +200,21 @@ class TestOptimizer(unittest.TestCase):
             d["people"][0]["logic"] = logic
             r = solve(d, ({0: 0}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [expected, 4, 4, 6, 1])
+
+    def test_dongcha_pozhan(self):
+        stock = {"洞察破绽": [2, 15], "记仇": [1, 20], "感知防线": [1, 15]}
+        d = game(range(36), stock, mode="star")
+        for others, stars in [
+            ({}, [1]),
+            ({5: "感知防线", 8: "记仇"}, [1, 1, 1]),
+            ({5: "记仇"}, [4, 6]),
+            ({5: "洞察破绽"}, [4, 4]),
+            ({3: "洞察破绽", 5: "记仇"}, [4, 4, 6]),
+        ]:
+            with self.subTest(others=others):
+                layout = {2: "洞察破绽", **others}
+                r = solve(d, ({0: 0}, layout, []))
+                self.assertEqual([r["cards"][p]["star"] for p in layout], stars)
 
     def test_zhongmen_duiju(self):
         layout = {18: "中门对狙", 21: "痛击弱点", 23: "钢铁意志", 30: "钢铁意志", 32: "痛击弱点"}
@@ -385,6 +400,8 @@ class TestOptimizer(unittest.TestCase):
         self.assertIsNone(cards["钢铁意志"]["trait"])
         self.assertEqual(cards["暴言@2"]["bonuses"], {"攻击": 43, "抗压": 43, "抗压穿透": 15})
         self.assertEqual(cards["限流"]["trait"]["byLogic"]["415"], [9.1, 30.1])
+        self.assertFalse(cards["心之壁"]["estimated"])
+        self.assertEqual(cards["心之壁"]["bonuses"], {"抗压": 38, "攻击": 21, "间接减伤": 9})
         self.assertFalse(cards["中门对狙@2"]["estimated"])
         self.assertEqual(cards["中门对狙@2"]["bonuses"], {"攻击": 43, "抗压": 43, "抗压穿透": 15})
         self.assertFalse(cards["全防住了@2"]["estimated"])
