@@ -272,6 +272,8 @@ def score(d, units, placed, extra):
                 give(2 * bool(near) + 4 * (not a))
             case "会心一击":
                 give(3 * bool(near) + 3 * (w >= 300))
+            case "奖池叠加":
+                give(2 * len(same))
             case "心眼":
                 give(4 * bool(matching(COL[p], "会心")) + 2 * (w >= 100))
             case "提前待机":

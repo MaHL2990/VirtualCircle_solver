@@ -123,7 +123,7 @@ function showCard(code){
   const k=$('choose').value,c=data.variants[code]||data.cards[k]
   $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')+'。'+c.rule
   $('cap').disabled=!!d.stock[k]
-  $('cap').value=d.stock[k]?.[1]??({限流:25,掌控节奏:25,摸头闪避:20,自在极意:20}[k]||15)
+  $('cap').value=d.stock[k]?.[1]??({限流:25,掌控节奏:25,摸头闪避:20,自在极意:20,奖池叠加:20}[k]||15)
 }
 function traitText(c,logic){
   const t=c.trait

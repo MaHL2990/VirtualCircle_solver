@@ -152,7 +152,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 38)
+        self.assertEqual(len(CARDS), 39)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -262,6 +262,29 @@ class TestOptimizer(unittest.TestCase):
             d["people"][1]["sense"] = sense
             r = solve(d, ({0: 0, 1: 3}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [3 + bonus, 1 + bonus, 1, 3, 1])
+
+    def test_jiangchi_diejia(self):
+        name = "奖池叠加"
+        stock = {name: [2, 20], "会心一击": [4, 20], "钢铁意志": [1, 15]}
+        d = game(range(36), stock, mode="star", grid="O" * 14 + "T" + "O" * 21)
+        # C3 下方紧邻机体，斜角的会心卡和上方的格挡卡均不加星。
+        layout = {14: name, 7: "会心一击"}
+        for p, card, stars in [(8, "钢铁意志", 1), (8, "会心一击", 3), (13, "会心一击", 5)]:
+            layout[p] = card
+            r = solve(d, ({0: 20}, layout, []))
+            self.assertEqual(r["cards"][14]["star"], stars)
+            self.assertEqual(r["traits"], [name])
+            self.assertEqual(r["people"][0]["values"][2], r["total"])
+        self.assertEqual(r["people"][0]["buffs"], {"攻击": 2.8, "抗压": 2.9})
+        # 四面都有会心卡时，远离机体也能加满 8 星，邻卡不额外受益。
+        layout = {14: name, **dict.fromkeys([8, 13, 15, 20], "会心一击")}
+        r = solve(d, ({0: 28}, layout, []))
+        self.assertEqual([r["cards"][p]["star"] for p in layout], [9, 1, 1, 1, 1])
+        self.assertEqual(r["traits"], [])
+        d = game([0, 1, 2, 6, 7, 8], {name: [2, 20]}, mode="star", seconds=1)
+        self.assertEqual(upper_stars(d), 9)
+        for calculate in (solve, solve_browser):
+            self.assertEqual(calculate(d)["total"], 9)
 
     def test_zhangkong_jiezou(self):
         name = "掌控节奏"

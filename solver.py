@@ -73,6 +73,7 @@ def upper_stars(d):
             "精准格挡": min(5, same) + 2 * (logic >= 100),
             "无法选中": 6,
             "会心一击": 3 + 3 * (will >= 300),
+            "奖池叠加": 2 * min(4, same - 1),
             "心眼": 4 * (same > 1) + 2 * (will >= 100),
             "提前待机": 4 + logic // 300,
             "年功序列": same + cards * ((total >= 600) + (total >= 1500)),
@@ -529,6 +530,8 @@ def solve(d, fixed=None):
                     val += 2 * near + 4 * (1 - atleast(count(N4[p])))
                 case "会心一击":
                     val += 3 * near + 3 * threshold("will", 300)
+                case "奖池叠加":
+                    val += 2 * count(N4[p], t)
                 case "心眼":
                     val += 4 * atleast(count(COL[p], t)) + 2 * threshold("will", 100)
                 case "提前待机":
