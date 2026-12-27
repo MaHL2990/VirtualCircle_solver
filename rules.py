@@ -57,7 +57,7 @@ def variants():
 
 VARIANTS = variants()
 CARDS = {k: c for k, c in VARIANTS.items() if c["level"] == 1}
-WEIGHTS = {"top3": 50, "min": 10, "attack": 15, "pressure": 15, "traits": 10}
+WEIGHTS = {"top3": 45, "min": 10, "attack": 15, "pressure": 15, "traits": 15}
 
 
 def rating(metrics, reference):

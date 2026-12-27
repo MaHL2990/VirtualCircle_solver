@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id)
 const names=['破招','格挡','会心','闪避'], keys=['box','budget','count','mode','seconds']
 const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
-const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。',mix:'前三项 50，最低项 10，攻击和抗压各 15，不同特性 10。每项按本次找到的最高值折算。'}
+const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。'}
 const key='xuhuan.v1', coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
 const fresh=()=>({logic:0,will:0,sense:0,base:[0,0,0,0],attack:40,pressure:400,highest:''})
 let data,d,r,brush='O',editing=true,example=true,version=0,cache={}
@@ -240,11 +240,13 @@ async function init(){
   const response=await fetch(window.solveInBrowser?'data.json':'/data',{cache:'no-cache'})
   if(!response.ok)throw Error('Data request failed: '+response.status)
   data=await response.json()
-  if(!data.boxes||!data.variants){
+  if(!data.boxes||!data.variants||!data.weights){
     status(window.solveInBrowser?'页面数据版本过旧，请强制刷新。':'本机服务版本过旧，请关闭原服务窗口，再双击 start.cmd。',true)
     return
   }
 
+  const w=data.weights
+  desc.mix=`拼点共 ${w.top3+w.min} 分（前三项 ${w.top3}，最低项 ${w.min}），攻击 ${w.attack}，抗压 ${w.pressure}，不同特性共 ${w.traits} 分。每项按本次找到的最高值折算。`
   for(const name of Object.keys(data.boxes))$('box').add(new Option(name))
   for(const id of ['pattern','pve','pvp'])$(id).onclick=()=>{
     const box=data.boxes[d.box],pattern=id==='pattern'

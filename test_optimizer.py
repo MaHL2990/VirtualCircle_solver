@@ -257,10 +257,10 @@ class TestOptimizer(unittest.TestCase):
             self.assertEqual(expected[mode], r["values"][mode])
 
     def test_ratios(self):
-        self.assertEqual(WEIGHTS, dict(top3=50, min=10, attack=15, pressure=15, traits=10))
+        self.assertEqual(WEIGHTS, dict(top3=45, min=10, attack=15, pressure=15, traits=15))
         limits = dict(top3=1000, min=100, attack=200000, pressure=1000000, traits=6)
         values = dict(top3=900, min=40, attack=100000, pressure=800000, traits=3)
-        self.assertEqual(sum(rating(values, limits).values()), 735000)
+        self.assertEqual(sum(rating(values, limits).values()), 715000)
         self.assertEqual(rating(values, dict(limits, traits=0))["traits"], 0)
 
     def test_skill(self):
@@ -284,7 +284,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["metrics"]["traits"], 1)
         self.assertEqual(r["people"][0]["attack"], 43.4)
         self.assertEqual(r["people"][0]["pressure"], 434.4)
-        self.assertEqual(r["parts"]["traits"], 10)
+        self.assertEqual(r["parts"]["traits"], 15)
 
     def test_center(self):
         layout = dict(
