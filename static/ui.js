@@ -237,7 +237,13 @@ async function run(){
   finally{$('solve').disabled=false;$('solve').textContent='计算推荐摆法'}
 }
 async function init(){
-  data=await (await fetch(window.solveInBrowser?'data.json':'/data')).json()
+  const response=await fetch(window.solveInBrowser?'data.json':'/data',{cache:'no-cache'})
+  if(!response.ok)throw Error('Data request failed: '+response.status)
+  data=await response.json()
+  if(!data.boxes||!data.variants){
+    status(window.solveInBrowser?'页面数据版本过旧，请强制刷新。':'本机服务版本过旧，请关闭原服务窗口，再双击 start.cmd。',true)
+    return
+  }
 
   for(const name of Object.keys(data.boxes))$('box').add(new Option(name))
   for(const id of ['pattern','pve','pvp'])$(id).onclick=()=>{
@@ -284,4 +290,7 @@ async function init(){
   if(!d.scoringVersion){d.mode='mix';d.scoringVersion=2}
   form()
 }
-init().catch(()=>status('初始化失败，请检查服务并刷新页面。',true))
+init().catch(err=>{
+  console.error('Initialization failed',err)
+  status('初始化失败，请检查服务并刷新页面。',true)
+})

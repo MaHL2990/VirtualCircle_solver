@@ -22,7 +22,7 @@ Windows 用户请先安装 [uv](https://docs.astral.sh/uv/)。
 
 双击项目里的 `start.cmd`，用浏览器打开 [本机配装页](http://127.0.0.1:5186/)。服务只监听本机，关掉启动窗口即可停止。若已在运行，重复启动会打开同一地址。首次启动会创建 Python 3.13 虚拟环境并联网安装依赖。
 
-更新代码后请先关闭旧服务，再启动并刷新页面。也可以在项目目录运行以下命令。
+从旧版升级时请先关闭旧服务，再双击 `start.cmd`。新版服务会在 Python 规则或 `cards.json` 更新后自动重载，刷新页面即可读取新数据。也可以在项目目录运行以下命令。
 
 ```sh
 uv run --no-project --python 3.13 --with-requirements requirements.txt python app.py
@@ -103,5 +103,5 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 - `placement` 记录额外加星的条件、星数和受益对象，省略 `target` 时默认自身。入盘基础星按等级生成。`trait` 为 null 表示无特性，其余记录常态和策略获胜后的效果，或用 `byLogic` 按芯盒逻辑记录两档数值。
 - 摆放条件用于生成界面说明。新增或修改加星机制时，需同步更新 `rules.py` 的逐卡结算、`solver.py` 的约束和星数上界，并补充测试。
 - 浏览器学习的图标特征只保存在本机。可选的本地图标特征文件为 `local/icons.json`，缺省时使用空表。请将原始笔记、截图和识别样本保存在已忽略的 `local/` 目录，勿随源码分发。
-- `app.py` 提供本地接口，`static` 为界面。修改规则后重启服务。
+- `app.py` 提供本地接口，`static` 为界面。修改规则后等服务自动重载，再刷新页面。
 - 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -v`。小盘测试枚举所有机体和卡牌摆法（含留空），再逐目标对照求解器。另有全卡固定盘复算、截图校验、随机上界检查、重复卡、路径、三机体和接口测试。

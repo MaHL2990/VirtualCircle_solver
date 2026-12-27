@@ -64,11 +64,11 @@ def optimize():
 
 
 if __name__ == "__main__":
-    from werkzeug.serving import make_server
+    from werkzeug.serving import is_running_from_reloader, run_simple
 
     logging.basicConfig(level=logging.INFO)
     url = "http://127.0.0.1:5186/"
-    if "--no-browser" not in sys.argv:
+    if "--no-browser" not in sys.argv and not is_running_from_reloader():
         try:
             with urlopen(url, timeout=1) as page:
                 if "心得卡配装".encode() in page.read(1024):
@@ -76,8 +76,9 @@ if __name__ == "__main__":
                     sys.exit(0)
         except OSError:
             pass
-    server = make_server("127.0.0.1", 5186, app, threaded=True)
-    print("Optimizer ready at", url, flush=True)
-    if "--no-browser" not in sys.argv:
-        webbrowser.open(url)
-    server.serve_forever()
+        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+    # 静态文件会即时更新，服务也要同步重载 Python 规则和卡牌数据。
+    run_simple(
+        "127.0.0.1", 5186, app, threaded=True, use_reloader=True,
+        extra_files=[str(Path(__file__).with_name("cards.json"))],
+    )
