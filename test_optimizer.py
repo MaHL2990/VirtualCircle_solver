@@ -131,7 +131,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 36)
+        self.assertEqual(len(CARDS), 37)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -200,6 +200,22 @@ class TestOptimizer(unittest.TestCase):
             d["people"][0]["logic"] = logic
             r = solve(d, ({0: 0}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [expected, 4, 4, 6, 1])
+
+    def test_zizai_jiyi(self):
+        name = "自在极意"
+        d = game(range(36), {name: [1, 20]}, mode="star")
+        d["grid"] = "OOT" + "O" * 33
+        for sense, stars in [(299, 4), (300, 7)]:
+            d["people"][0]["sense"] = sense
+            r = solve(d, ({0: 0}, {2: name}, []))
+            self.assertEqual(r["cards"][2]["star"], stars)
+            self.assertEqual(r["traits"], [name])
+            self.assertEqual(r["people"][0]["buffs"], {"抗压": 3.8, "攻击": 2.1})
+            self.assertEqual(r["best"][3], stars + 3)
+            self.assertEqual(upper_stars(d), stars + 3)
+        r = solve(d, ({0: 0}, {5: name}, []))
+        self.assertEqual(r["cards"][5]["star"], 1)
+        self.assertEqual(r["traits"], [])
 
     def test_dongcha_pozhan(self):
         stock = {"洞察破绽": [2, 15], "记仇": [1, 20], "感知防线": [1, 15]}

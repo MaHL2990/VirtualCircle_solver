@@ -307,6 +307,8 @@ def score(d, units, placed, extra):
                 give(4 * bool(matching(ROW[p], "格挡")) + 2 * (l >= 200))
             case "摸头闪避":
                 give(3 * bool(near) + 2 * (s >= 120))
+            case "自在极意":
+                give(3 * bool(near) + 3 * (s >= 300))
             case "心之壁":
                 give(2, matching([p] + ROW[p]))
                 give(3 * (w >= 480), matching([p] + ROW[p], "格挡"))

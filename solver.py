@@ -92,6 +92,7 @@ def upper_stars(d):
             "意念合一": 2 + 3 * (size > 1),
             "全防住了": 4 + 2 * (logic >= 200),
             "摸头闪避": 3 + 2 * (sense >= 120),
+            "自在极意": 3 + 3 * (sense >= 300),
             "心之壁": 2 * min(6, cards) + 3 * min(6, same) * (will >= 480),
             "中门对狙": 2 * min(6, cards) + (total // 800) * min(6, same),
             "逃跑路线": 6 * (cards >= 2) + 2 * min(6, same) * (logic >= 200),
@@ -532,6 +533,8 @@ def solve(d, fixed=None):
                     val += 4 * atleast(count(ROW[p], t)) + 2 * threshold("logic", 200)
                 case "摸头闪避":
                     val += 3 * near + 2 * threshold("sense", 120)
+                case "自在极意":
+                    val += 3 * near + 3 * threshold("sense", 300)
                 case "心之壁":
                     spread([p] + ROW[p], 2)
                     spread([p] + ROW[p], 3 * threshold("will", 480), "格挡")
