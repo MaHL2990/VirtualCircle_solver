@@ -215,7 +215,8 @@ function report(){
   const v=r.values[d.mode],b=r.bonus
   $('logic').textContent=r.logic
   status(r.reused?'沿用其他目标找到的高星摆法，点击计算可继续搜索总星。':
-    (r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v))
+    (r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v)+
+    (window.solveInBrowser?(r.timing?.calls?'  ·  CP-SAT '+r.timing.workers+' 线程':r.optimal?'  ·  达到上界':'  ·  启发式试摆'):''))
   const lines=['<section>']
   if(r.parts){
     lines.push('<h2>综合评分 <span>'+v.toFixed(2)+' / 100</span></h2><div class="scores">')
@@ -261,7 +262,9 @@ async function run(){
     const input=solveInput()
     let result
     if(window.solveInBrowser){
-      result=await window.solveInBrowser(input,()=>{if(version===ticket)status('正在本机浏览器试摆，搜索预算 '+d.seconds+' 秒')})
+      result=await window.solveInBrowser(input,threads=>{
+        if(version===ticket)status((threads?'浏览器 CP-SAT · '+threads+' 线程':'CP-SAT 不可用，正在试摆')+' · 搜索预算 '+d.seconds+' 秒')
+      })
     }else{
       const response=await fetch('/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
       result=await response.json()

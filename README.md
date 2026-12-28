@@ -12,7 +12,9 @@
 
 ## 网页版与本机版
 
-网页版打开即可使用。第一次点「计算推荐摆法」时会加载 [Pyodide](https://github.com/pyodide/pyodide/tree/314.0.8) 运行库（MPL-2.0），随后在浏览器后台线程里限时试摆和换卡。截图和对局不上传。网页版与本机版共用卡牌数据、合法性检查和评分公式，但网页版只返回候选方案。两版找到的布局和评分基准可能不同，需要更充分搜索时建议使用本机版。
+网页版打开即可使用。首次访问可能自动刷新一次以开启多线程。第一次点「计算推荐摆法」时会从站点加载 [Pyodide](https://github.com/pyodide/pyodide/tree/314.0.8)（MPL-2.0）和 [or-tools-wasm 的 CP-SAT 子包](https://github.com/Axelwickm/or-tools-wasm/blob/stable/docs/setup.md)（Apache-2.0）。建模和搜索都在浏览器后台线程中完成，截图和对局不上传。
+
+两版共用 `solver.py`、`rules.py` 和 `cards.json`。本机使用官方 Python OR-Tools，网页版优先使用多线程 CP-SAT，桌面最多 6 线程，移动端最多 4 线程，按浏览器报告的逻辑核心数预留一核。不能开启跨源隔离时使用单线程。多线程运行失败会换新 Worker 重试单线程，CP-SAT 仍不可用时保留 Pyodide 限时试摆，只给候选方案。Pyodide 本身加载失败时需刷新重试或使用本机版。
 
 两版分别保存对局和已学习的图标。切换设备、浏览器或网址后需重新录入。
 
@@ -107,16 +109,18 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 
 - 默认满分 100。拼点共 55 分，每种策略取上阵机体中该项最高值，四项从高到低排序。前三项之和占 45 分，最低项占 10 分。攻击与抗压各 15 分，不同名称的激活特性共 15 分。多张同名卡只贡献一种特性，常驻面板加成仍按张数结算。
 - 在芯盒下方展开「分项最低分」，可单独设置最高三项、最低项、攻击、抗压和特性的最低得分，最多两位小数。留空或填 0 表示不限。例如攻击填 12、特性填 10，只会推荐攻击得分至少 12 且特性得分至少 10 的方案。限制按折算后的分数判断，使用显示前的四位小数精度。切换到其他排序目标时暂停限制，切回综合评分后恢复。
-- 每项得分为「本方案数值 ÷ 本次找到的该项最大值 × 该项满分」。该项最高值为 0 时计 0 分。本机版先分别搜索各项最大值，再搜索综合分。网页版按试摆结果更新各项基准。限时内基准可能尚未达到理论最高，综合分适合同次比较，不代表胜率。
+- 每项得分为「本方案数值 ÷ 本次找到的该项最大值 × 该项满分」。该项最高值为 0 时计 0 分。两版使用 CP-SAT 时先分别搜索五项最大值，再搜索综合分。仅靠启发式试摆时按已找到的方案更新基准。限时内基准可能尚未达到理论最高，综合分适合同次比较，不代表胜率。
 - 攻击暂填 40，抗压暂填 400，可直接修改。先算基础值乘以 1 加相邻卡百分比之和，再加芯盒固定值。多机体用上阵者平均攻击和平均抗压。同接减伤按相邻卡相加展示，不折算为抗压。计算器不模拟双方同接和战斗伤害，因此同接减伤、驻场增伤和「鲸落」等战斗特性的实际效果不计入评分。星数通过拼点、芯盒固定加成影响得分，不再单独加分。
 - 技能要求只约束对应机体上阵时的最终四维。例如格挡严格最高要求格挡大于其他三项，平手不合格。要指定机体出战，请只保留需要上阵的机体并设置对应上阵数量。
 - 旧版对局首次打开切换至综合评分，已录入的属性、持卡和格子继续保留。其他目标和搜索秒数在「更多设置」里调整。
-- 本机版的初始试摆提供可行下界。部分布局能直接达到数学上界，其余用 OR-Tools CP-SAT 搜索。相同目标下优先总星高、再优先少解锁。限时是求解器预算，建模与复核另需少量时间。「已证最优」仅针对当前输入、规则假设和目标。「限时推荐」「候选方案」均可延长时间再算。
+- 初始试摆提供可行下界和求解提示。部分布局能直接达到数学上界，其余用 OR-Tools CP-SAT 搜索。相同目标下优先总星高、再优先少解锁。搜索秒数是求解预算，加载、初始试摆、建模及复核另需时间。「已证最优」仅针对当前输入、规则假设和目标。「限时推荐」「候选方案」均可延长时间再算。
 
 ## 维护与测试
 
 - 本机版使用 Python 3.13 和 `requirements.txt` 中的依赖。另有 `node --test test_scan.js test_ui.js` 检查机体属性顺序、头像匹配、卡栏拼接与特性显示，运行该测试需要 Node.js。
-- 在 GitHub 仓库的 Pages 设置里选择 GitHub Actions，推送到 `main` 后由工作流构建和发布。可用 `python build_pages.py` 生成 `dist/site`，再用 `python -m http.server 8000 --bind 127.0.0.1 --directory dist/site` 预览。首次构建需联网获取固定版本的 Pyodide。
+- 在 GitHub 仓库的 Pages 设置里选择 GitHub Actions，推送到 `main` 后由工作流构建和发布。可用 `python build_pages.py` 生成 `dist/site`，再用 `python -m http.server 8000 --bind 127.0.0.1 --directory dist/site` 预览。首次构建从 npm 下载 Pyodide 314.0.8 和 cp-sat-wasm 2.2.2，校验 SHA-512 并缓存到 `dist/`。构建无需 Node.js 或后端服务。运行库随站点发布，浏览器按 JSPI 支持情况加载对应的 WASM 或 Asyncify 版本。
+- `static/isolation.js` 构建后位于站点根目录。GitHub Pages 上由同源 Service Worker 为项目路径中的页面和 Worker 补充 COOP/COEP 响应头。需要 HTTPS 或 localhost。禁用 Service Worker 时仍可单线程运行。若自行托管，也可以直接设置 [COOP/COEP](https://github.com/Axelwickm/or-tools-wasm/blob/stable/docs/setup.md#browser-requirements)。
+- `cp_model_wasm.py` 只实现当前模型使用的整数约束和表达式。Pyodide 批量转换模型并保留 64 位整数，约束未变化时只替换目标。Worker 异步调用 `CpSat.createModel` 和 `CpSat.solveProto`，按下标一次取回解向量，交给 Python 独立复算。
 
 - [cards.json](cards.json) 按卡名记录类型 `kind` 和分级属性 `bonuses`，数值单位是百分点，例如 `2.8` 表示 +2.8%。仅填写已知等级，其余等级由 `rules.py` 估算。
 - `placement` 记录额外加星的条件、星数和受益对象，省略 `target` 时默认自身。入盘基础星按等级生成。`trait` 为 null 表示无特性，其余记录常态和策略获胜后的效果，或用 `byLogic` 按芯盒逻辑记录两档数值。
@@ -124,3 +128,19 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 - 浏览器学习的图标特征只保存在本机。可选的本地图标特征文件为 `local/icons.json`，缺省时使用空表。请将原始笔记、截图和识别样本保存在已忽略的 `local/` 目录，勿随源码分发。
 - `app.py` 提供本地接口，`static` 为界面。修改规则后等服务自动重载，再刷新页面。
 - 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -v`。小盘测试枚举所有机体和卡牌摆法（含留空），再逐目标对照求解器。另有全卡固定盘复算、截图校验、随机上界检查、重复卡、路径、三机体和接口测试。
+
+
+### 浏览器与本机对照测试
+
+使用 Python 3.13 和 Chrome，在项目目录运行以下命令。Playwright 仅用于测试。
+
+```sh
+uv run --no-project --python 3.13 python build_pages.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_test.py
+```
+
+脚本在回环地址的项目子目录启动临时静态站，使用独立浏览器会话。多线程测试需要可用的 Service Worker 和至少 3 个逻辑核心。它同时检查禁用隔离、首次加载失败、持续加载失败、非法输入与无解情况。测试数据包括五种目标的小盘、解锁路径、三机体、最低分、全卡库存和演示盘。每个结果都以本机 `rules.score` 复算。对已证最优的结果还比较目标、总星、解锁数和综合基准，允许同分摆法不同。限时综合盘另取各端分项上限的最大值作为统一基准复评。
+
+输出中 `seed_ms` 为初始试摆，`model_ms` 为 Python 建模，`solve_ms` 为各阶段求解器内部时间之和，`call_ms` 为包含模型转换和结果传输的求解调用总时间。后两项不能相加。`elapsed_s` 为进入共享求解流程后的总秒数，不含运行库下载和初始化。达到数学上界可直接返回，此时求解次数为 0。
+
+分支推送不会自动创建独立的 Pages 预览地址。需要在线验证时，可将 `dist/site` 发布到单独的 Pages 预览仓库，在上述测试命令末尾追加 `--url https://用户名.github.io/预览仓库名/`。原仓库的手动部署工作流指向正式站点。

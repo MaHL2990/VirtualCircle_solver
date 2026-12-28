@@ -1,0 +1,186 @@
+"""在真实静态站对照 Flask 与浏览器。先运行 python build_pages.py。"""
+
+import argparse
+import http.server
+import json
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from app import app
+from rules import CARDS, SAMPLE, WEIGHTS, rating, score
+from test_optimizer import game
+
+
+def cases():
+    # 与 test_brute_force 的穷举输入相同。
+    small = game([0, 1, 2, 6, 7, 8, 12, 13],
+                 {"限流": [1, 25], "贴贴": [1, 15], "鲸落": [1, 15], "精准格挡": [1, 20]})
+    small["grid"] = "OOT" + small["grid"][3:]
+    small["people"][0]["base"] = [10, 2, 0, 4]
+    for mode in ("sum", "star", "min", "top3", "mix"):
+        yield mode, dict(small, mode=mode)
+    yield "path", game([], {"摸头闪避": [1, 20]}, required=["摸头闪避"],
+                       grid="OOLSXX" + "OOLXXX" + "X" * 24, budget=3)
+    team = game([0, 1, 2, 3, 4, 6, 7, 9, 10, 24, 25, 30, 31],
+                {"钢铁意志": [1, 15]}, count=3, box="三角进攻", mode="star")
+    team["people"] *= 3
+    yield "team", team
+    floors = game([0, 1, 6, 7], {}, minScores={"attack": 7.51})
+    person = floors["people"][0]
+    floors["people"] = [dict(person, base=[100, 100, 100, 20]), dict(person, base=[50, 50, 50, 20], attack=80)]
+    yield "floors", floors
+    yield "cards", game([0, 1, 2, 6, 7], {k: [1, 25] for k in CARDS}, mode="star")
+    yield "upper", dict(SAMPLE, mode="sum", stock=dict(sorted(SAMPLE["stock"].items())))
+    yield "demo-sum", dict(SAMPLE, mode="sum", seconds=12)
+    yield "demo", SAMPLE
+
+
+class StaticSite(http.server.SimpleHTTPRequestHandler):
+    # 与 github.io 一样部署在子目录，服务端不设置任何隔离头。
+    def translate_path(self, path):
+        return super().translate_path(path.removeprefix("/VCircle_optimizer"))
+
+    def log_message(self, *args):
+        pass
+
+
+@contextmanager
+def site(url):
+    if url:
+        yield url.rstrip("/") + "/"
+        return
+    assert Path("dist/site/index.html").exists(), "请先运行 python build_pages.py"
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0),
+            lambda *args: StaticSite(*args, directory="dist/site")) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/VCircle_optimizer/"
+        finally:
+            server.shutdown()
+
+
+def verify(d, r):
+    assert "error" not in r, r.get("error")
+    units = {u["index"]: u["pos"] for u in r["people"]}
+    cards = {int(p): c["code"] for p, c in r["cards"].items()}
+    check = score(d, units, cards, r["unlock"])
+    for k in ("metrics", "total", "people", "best", "bonus", "unlock"):
+        assert r[k] == check[k], (k, r[k], check[k])
+    assert {int(p): c for p, c in r["cards"].items()} == check["cards"]
+    if d["mode"] == "mix":
+        parts = rating(check["metrics"], r["reference"])
+        assert r["parts"] == {k: v / 10000 for k, v in parts.items()}
+        assert all(r["parts"][k] >= v for k, v in d.get("minScores", {}).items())
+        check["values"]["mix"] = sum(parts.values()) / 10000
+    assert r["values"] == check["values"]
+
+
+def log(label, name, d, r):
+    verify(d, r)
+    t = r["timing"]
+    print(label, name, t["workers"], t["calls"], t["seed_ms"], t["model_ms"], t["solve_ms"],
+          t["call_ms"], r["elapsed"], r["values"][d["mode"]], r["total"], r["optimal"], flush=True)
+
+
+def open_page(browser, url, isolated):
+    page = browser.new_page(service_workers="allow" if isolated else "block")
+    page.on("pageerror", lambda error: print("JS error:", error))
+    page.goto(url, wait_until="commit")
+    if isolated:
+        page.wait_for_function("self.crossOriginIsolated && !!document.querySelector('#solve')", timeout=15000)
+    page.wait_for_function("!document.body.inert && !!document.querySelector('#solve')?.onclick")
+    assert page.evaluate("crossOriginIsolated") == isolated
+    return page
+
+
+def query(page, d):
+    return page.evaluate("""async d=>{
+      const attempts=[]
+      const result=await window.solveInBrowser(d,n=>attempts.push(n))
+      return {...result,attempts}
+    }""", d)
+
+
+def compare(url, channel):
+    inputs = dict(cases())
+    rows = {}
+    print("backend case threads calls seed_ms model_ms solve_ms call_ms elapsed_s value stars optimal")
+    client = app.test_client()
+    for name, d in inputs.items():
+        # Flask 的 json= 参数会排序库存键，改变启发式搜索顺序。
+        r = client.post("/solve", data=json.dumps(d), content_type="application/json").get_json()
+        log("native", name, d, r)
+        rows[name] = [r]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=channel)
+        for isolated in (True, False):
+            page = open_page(browser, url, isolated)
+            for name, d in inputs.items():
+                r = query(page, d)
+                log("browser", name, d, r)
+                threads = r["timing"]["workers"]
+                assert r["attempts"] == [threads] and (threads > 1 if isolated else threads == 1)
+                if name == "upper":
+                    assert r["timing"]["calls"] == 0
+                else:
+                    assert r["timing"]["calls"] == (6 if d["mode"] == "mix" else 1)
+                native = rows[name][0]
+                if name != "demo" or (r["optimal"] and native["optimal"]):
+                    assert r["optimal"] and native["optimal"], name
+                    assert r.get("reference") == native.get("reference"), name
+                    assert r.get("bound") == native.get("bound"), name
+                    for key in (d["mode"], "star"):
+                        assert r["values"][key] == native["values"][key], name
+                    assert len(r["unlock"]) == len(native["unlock"]), name
+                rows[name].append(r)
+            star = rows["star"][-1]
+            hint = dict(units=[[u["index"], u["pos"]] for u in star["people"]],
+                        cards=[[int(p), c["code"]] for p, c in star["cards"].items()], unlock=star["unlock"])
+            hinted = query(page, dict(inputs["star"], starHint=hint))
+            verify(inputs["star"], hinted)
+            assert hinted["optimal"] and hinted["total"] == star["total"]
+            impossible = dict(inputs["floors"], minScores={"traits": 0.01})
+            assert "最低分" in query(page, impossible)["error"]
+            assert "输入" in query(page, dict(SAMPLE, seconds=0))["error"]
+            if isolated:
+                page.locator("#solve").click()
+                page.wait_for_function("!document.querySelector('#solve').disabled")
+                assert "CP-SAT" in page.locator("#status").inner_text()
+                assert page.locator("#report").inner_text()
+            page.close()
+
+        # 首次加载失败后以新 Worker 重试单线程。
+        page = open_page(browser, url, True)
+        page.context.route("**/ortools/browser/cp-sat.js", lambda route: route.abort(), times=1)
+        r = query(page, inputs["star"])
+        verify(inputs["star"], r)
+        assert len(r["attempts"]) == 2 and r["attempts"][0] > 1 and r["attempts"][1] == 1, r["attempts"]
+        assert r["timing"]["workers"] == 1 and r["optimal"]
+        page.close()
+
+        # 强制 CP-SAT 加载失败，Pyodide 和启发式搜索仍可用。
+        page = open_page(browser, url, False)
+        page.route("**/ortools/browser/cp-sat.js", lambda route: route.abort())
+        d = dict(inputs["star"], seconds=1)
+        r = query(page, d)
+        verify(d, r)
+        assert r["attempts"] == [1, 0] and r["fallback"] and not r["optimal"]
+        page.close()
+        browser.close()
+
+    reference = {k: max(r["reference"][k] for r in rows["demo"]) for k in WEIGHTS}
+    print("demo common reference", reference)
+    print("demo comparable scores (native / multi / single)",
+          [sum(rating(r["metrics"], reference).values()) / 10000 for r in rows["demo"]])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url", help="已部署本分支的静态站根地址，默认本地 dist/site")
+    parser.add_argument("--channel", default="chrome", help="chrome 或 chromium")
+    args = parser.parse_args()
+    with site(args.url) as url:
+        compare(url, args.channel)
