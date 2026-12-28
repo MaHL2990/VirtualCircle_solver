@@ -47,6 +47,7 @@ def upper_stars(d):
     team_logic = sum(sorted((a["logic"] for a in team), reverse=True)[:size])
     qty = {t: sum(n for k, (n, _) in stock.items() if VARIANTS[k]["kind"] == t) for t in TYPES}
     cards = min(32, sum(qty.values()))
+    combo_targets = min(9, qty["会心"] + qty["破招"])
     ceiling = 3 * size
     ring_loss = 0
     preset = BOXES[d["box"]]
@@ -81,6 +82,8 @@ def upper_stars(d):
             "先手必胜": 3 + 2 * (logic // 400) + 2 * min(5, same - 1),
             "绝对专注": 4 * min(6, same) + team_logic // 600,
             "战歌起": (5 + 2 * (sense // 150)) * min(6, cards),
+            "受击反馈": (5 + logic // 300) * min(9, same),
+            "热血组合技": 5 * (qty["破招"] > 0) * combo_targets + (will // 200) * (combo_targets + 1),
             "高能时刻": 2 * min(9, cards) + min(5, cards) * (will >= 480),
             "小巧思": 6 * (cards >= 2) + team_logic // 650,
             "心眼": 4 * (same > 1) + 2 * (will >= 100),
@@ -580,6 +583,14 @@ def solve(d, fixed=None):
                     val += quotient(600, "logic")
                 case "战歌起":
                     spread([p] + COL[p], 5 + 2 * highest("sense", 150))
+                case "受击反馈":
+                    spread([p] + N8[p], 5 + highest("logic", 300), t)
+                case "热血组合技":
+                    bonus = 5 * atleast(count(N8[p], "破招"))
+                    steps = highest("will", 200)
+                    val += bonus + 2 * steps
+                    for kind in ("会心", "破招"):
+                        spread(N8[p], bonus + steps, kind)
                 case "高能时刻":
                     spread([p] + N8[p], 2 * near)
                     spread([p] + N4[p], threshold("will", 480))

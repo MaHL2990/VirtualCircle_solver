@@ -125,14 +125,14 @@ function stock(){
   }
 }
 function buffText(name,value){
-  return name+' +'+value+(name==='协同'?' 点':'%')
+  return name+' +'+value+(name==='协同'||name==='积极'?' 点':'%')
 }
 function showCard(code){
   const k=$('choose').value,c=data.variants[code]||data.cards[k]
   $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')+'。'+c.rule
   $('cap').disabled=!!d.stock[k]
   $('cap').value=d.stock[k]?.[1]??({
-    战歌起:30,高能时刻:25,小巧思:25,讨口子王:25,
+    战歌起:30,受击反馈:30,热血组合技:30,高能时刻:25,小巧思:25,讨口子王:25,
     限流:25,掌控节奏:25,正面压制:25,同社情:25,先手必胜:25,绝对专注:25,
     摸头闪避:20,自在极意:20,奖池叠加:20,放手一搏:20
   }[k]||15)

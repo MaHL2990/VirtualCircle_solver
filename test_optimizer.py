@@ -152,7 +152,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 48)
+        self.assertEqual(len(CARDS), 50)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -227,6 +227,46 @@ class TestOptimizer(unittest.TestCase):
             d["people"][0]["logic"] = logic
             r = solve(d, ({0: 0}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [expected, 4, 4, 6, 1])
+
+    def test_shouji_fankui(self):
+        name = "受击反馈"
+        stock = {name: [2, 30], "钢铁意志": [2, 15], "洞察要害": [1, 15]}
+        d = game(range(36), stock, count=2, mode="star")
+        d["people"] = [dict(d["people"][0], logic=v) for v in (299, 299, 9999)]
+        # C2 夹在两台机体之间，B3 是斜角格挡卡，C4 超出范围。
+        units = {0: 0, 1: 3}
+        layout = {8: name, 13: "钢铁意志", 14: "洞察要害", 20: "钢铁意志"}
+        for logic, bonus in [(299, 5), (300, 6), (599, 6), (600, 7)]:
+            d["people"][1]["logic"] = logic
+            r = solve(d, (units, layout, []))
+            self.assertEqual([r["cards"][p]["sources"].get("C2" + name, 0) for p in layout],
+                             [bonus, bonus, 0, 0])
+            self.assertEqual(r["people"][1]["buffs"], {"抗压": 3.8, "攻击": 2.1, "协同": 5})
+        d["people"][1]["logic"] = 3000
+        r = solve(d, (units, {2: name, 8: name}, []))
+        for card in r["cards"].values():
+            self.assertEqual((card["star"], card["lost"]), (30, 1))
+
+    def test_rexue_zuheji(self):
+        name = "热血组合技"
+        stock = {name: [1, 30], "洞察要害": [1, 15], "意志轰炸": [3, 15], "钢铁意志": [1, 15]}
+        d = game(range(36), stock, count=2, mode="star")
+        d["people"] = [dict(d["people"][0], will=v) for v in (199, 199, 9999)]
+        # C4 的破招卡不触发。B3、D3 任一斜角有破招卡即可，多张只触发一次。
+        for will, nearby, own, other in [
+            (199, [], 0, 0), (200, [], 2, 1), (199, [13], 5, 5),
+            (399, [15], 7, 6), (400, [13, 15], 9, 7),
+        ]:
+            d["people"][1]["will"] = will
+            layout = {8: name, 14: "洞察要害", 2: "钢铁意志", 20: "意志轰炸",
+                      **dict.fromkeys(nearby, "意志轰炸")}
+            r = solve(d, ({0: 0, 1: 3}, layout, []))
+            self.assertEqual([r["cards"][p]["sources"].get("C2" + name, 0) for p in layout],
+                             [own, other, 0, 0] + [other] * len(nearby))
+        r = solve(d, ({0: 0, 1: 3}, {8: name}, []))
+        self.assertEqual(r["cards"][8]["star"], 5)
+        for person in r["people"]:
+            self.assertEqual(person["buffs"], {"攻击": 2.8, "抗压": 2.9, "积极": 2})
 
     def test_taokouzi_wang_neighbors(self):
         name = "讨口子王"
@@ -448,7 +488,8 @@ class TestOptimizer(unittest.TestCase):
     def test_special_only_cards(self):
         # 唯一可放卡的特殊格 F1 远离机体，两个版本都应能满足必激活。
         for name, stars in [("同社情", 6), ("放手一搏", 4), ("先手必胜", 4), ("绝对专注", 7),
-                            ("战歌起", 6), ("高能时刻", 1), ("小巧思", 3), ("讨口子王", 4)]:
+                            ("战歌起", 6), ("高能时刻", 1), ("小巧思", 3), ("讨口子王", 4),
+                            ("受击反馈", 6), ("热血组合技", 1)]:
             d = game([], {name: [1, 20]}, grid="OOXXXT" + "OOXXXX" + "X" * 24,
                      required=[name], mode="star", seconds=1)
             d["people"][0]["logic"] = 1300
@@ -571,6 +612,11 @@ class TestOptimizer(unittest.TestCase):
         self.check_brute_force({0, 1, 2, 6, 7, 8, 12, 13},
                                {"战歌起": [1, 30], "高能时刻": [1, 25], "小巧思": [1, 25], "钢铁意志": [1, 15]},
                                logic=650, will=480, sense=450)
+
+    def test_feedback_combo_brute_force(self):
+        self.check_brute_force({0, 1, 2, 6, 7, 8, 12, 13},
+                               {"受击反馈": [1, 30], "热血组合技": [1, 30], "意志轰炸": [1, 15], "钢铁意志": [1, 15]},
+                               logic=600, will=400)
 
     def test_taokouzi_wang_brute_force(self):
         self.check_brute_force({0, 1, 2, 6, 7, 8, 12, 13},

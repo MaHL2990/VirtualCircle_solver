@@ -23,7 +23,7 @@ def variants():
     table = {}
     cards = json.loads(Path(__file__).with_name("cards.json").read_text(encoding="utf-8"))
     for name, src in cards.items():
-        # 属性统一放大十倍，协同按点数、其余按百分点结算。缺失等级沿用最高已知等级的属性种类。
+        # 属性统一放大十倍，协同和积极按点数、其余按百分点结算。缺失等级沿用最高已知等级的属性种类。
         known = {int(k): v for k, v in src["bonuses"].items()}
         base = max(known)
         placement = "；".join(
@@ -296,6 +296,13 @@ def score(d, units, placed, extra):
                 give(logic // 600)
             case "战歌起":
                 give(5 + 2 * (s // 150), [p] + matching(COL[p]))
+            case "受击反馈":
+                give(5 + l // 300, [p] + matching(N8[p], "格挡"))
+            case "热血组合技":
+                breaks = matching(N8[p], "破招")
+                steps = w // 200
+                give(5 * bool(breaks) + steps, [p] + matching(N8[p], "会心") + breaks)
+                give(steps)
             case "高能时刻":
                 if near:
                     give(2, [p] + around)
