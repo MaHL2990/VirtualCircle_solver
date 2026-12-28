@@ -335,7 +335,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
 
 
 def solve_browser(d):
-    """网页版在限时内反复试摆、换卡，沿用本机的合法性检查和计分规则。"""
+    """浏览器无法加载 CP-SAT 时，在限时内反复试摆、换卡。"""
     validate(d)
     start = time.perf_counter()
     deadline = start + d["seconds"]
@@ -370,14 +370,23 @@ def solve_browser(d):
 
 
 def solve(d, fixed=None):
+    import asyncio
     from ortools.sat.python import cp_model
 
+    return asyncio.run(solve_shared(d, cp_model, 6, fixed))
+
+
+async def solve_shared(d, cp_model, workers, fixed=None):
+    """两端共用建模与复核。仅 WASM 的 solve 返回可等待的 Promise 包装。"""
     validate(d)
     start = time.perf_counter()
     candidates = []
     mixing = d["mode"] == "mix"
     floors = score_floors(d)
     initial = seed(d, candidates, floors) if fixed is None else None
+    model_start = time.perf_counter()
+    timing = dict(seed_ms=round((model_start - start) * 1000, 2), model_ms=0, solve_ms=0,
+                  call_ms=0, calls=0, workers=workers)
     m = cp_model.CpModel()
     people, stock, grid = d["people"], d["stock"], d["grid"]
     new = lambda: m.new_bool_var("")
@@ -687,7 +696,9 @@ def solve(d, fixed=None):
             and initial["total"] == max_star
             and initial["values"][d["mode"]] == base_bound + max_hits * max_star
         ):
+            timing["model_ms"] = round((time.perf_counter() - model_start) * 1000, 2)
             initial.update(
+                timing=timing,
                 optimal=True,
                 bound=base_bound + max_hits * max_star,
                 elapsed=round(time.perf_counter() - start, 2),
@@ -742,14 +753,24 @@ def solve(d, fixed=None):
             options[key] = mean + flat * scale * 1000
 
     solver = cp_model.CpSolver()
-    solver.parameters.num_search_workers = 6
+    solver.parameters.num_search_workers = workers
     if len(stock) * len(cells) >= 240:
         solver.parameters.cp_model_presolve = False
 
-    def search(expr, seconds, *, constrained=False):
+    timing["model_ms"] = (time.perf_counter() - model_start) * 1000
+
+    async def search(expr, seconds, *, constrained=False):
+        objective_start = time.perf_counter()
         m.maximize(expr)
         solver.parameters.max_time_in_seconds = max(0.02, seconds)
+        before = time.perf_counter()
+        timing["model_ms"] += (before - objective_start) * 1000
         status = solver.solve(m)
+        if hasattr(status, "__await__"):
+            status = await status
+        timing["call_ms"] += (time.perf_counter() - before) * 1000
+        timing["solve_ms"] += solver.wall_time * 1000
+        timing["calls"] += 1
         if status == cp_model.INFEASIBLE:
             if constrained:
                 raise ValueError("没有同时满足各项最低分的摆法，请降低要求")
@@ -780,7 +801,7 @@ def solve(d, fixed=None):
         for k in WEIGHTS:
             if fixed is not None:
                 break
-            r, ok = search(options[k], d["seconds"] * 0.08)
+            r, ok = await search(options[k], d["seconds"] * 0.08)
             exact &= ok
             if r:
                 candidates.append(r)
@@ -789,6 +810,7 @@ def solve(d, fixed=None):
             return {k: max((a["metrics"][k] for a in candidates), default=0) for k in WEIGHTS}
 
         reference = maxima()
+        model_start = time.perf_counter()
         terms = []
         for k, weight in WEIGHTS.items():
             limit = reference[k]
@@ -806,7 +828,8 @@ def solve(d, fixed=None):
         lower = max((mix_value(a, reference, floors) for a in candidates), default=-1)
         if lower >= 0:
             m.add(target >= lower)
-        r, ok = search(
+        timing["model_ms"] += (time.perf_counter() - model_start) * 1000
+        r, ok = await search(
             target * tie + total * 37 - sum(extra.values()),
             deadline - time.perf_counter(),
             constrained=bool(floors),
@@ -826,17 +849,22 @@ def solve(d, fixed=None):
     else:
         target = options[d["mode"]]
         if initial:
+            model_start = time.perf_counter()
             m.add(
                 target * tie + total * 37 - sum(extra.values())
                 >= initial["values"][d["mode"]] * tie + initial["total"] * 37 - len(initial["unlock"])
             )
-        r, exact = search(target * tie + total * 37 - sum(extra.values()), d["seconds"])
+            timing["model_ms"] += (time.perf_counter() - model_start) * 1000
+        r, exact = await search(target * tie + total * 37 - sum(extra.values()), d["seconds"])
         result = r or initial
         check(result, "限时内没有找到可行解，请延长搜索时间或检查条件")
         if r and solver.value(target) != result["values"][d["mode"]]:
             raise RuntimeError("Target mismatch")
         bound = (round(solver.best_objective_bound) + 36) // tie if r else None
+    for key in ("model_ms", "call_ms", "solve_ms"):
+        timing[key] = round(timing[key], 2)
     result.update(
+        timing=timing,
         optimal=exact, bound=bound, elapsed=round(time.perf_counter() - start, 2), fallback=r is None
     )
     return trim(d, result) if fixed is None else result
