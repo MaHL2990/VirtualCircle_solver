@@ -52,6 +52,15 @@ test('三张新卡的品质、逻辑 0 样本及协同单位',()=>{
   assert.equal(buffText('攻击',2.8),'攻击 +2.8%')
 })
 
+test('讨口子王默认紫卡上限，区分首次闪避的两档连携回复',()=>{
+  const name='讨口子王'
+  fields.choose.value=name
+  showCard()
+  assert.equal(fields.cap.value,25)
+  assert.equal(traitText({name,...cards[name]},500),
+    '每回合首次触发闪避后，2、3 号位各回复连携值（随芯盒逻辑变化） · 常态 3%–7% · 闪避胜出 15%–30%')
+})
+
 test('切换目标和重算保留本局最高星，不沿用综合评分的最优标记',()=>{
   const mix={total:89,unlock:[2],people:[{index:0,pos:0}],cards:{2:{code:'钢铁意志@3'}},
     parts:{traits:15},optimal:true}

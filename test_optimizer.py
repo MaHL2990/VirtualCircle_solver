@@ -152,7 +152,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 47)
+        self.assertEqual(len(CARDS), 48)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -221,6 +221,45 @@ class TestOptimizer(unittest.TestCase):
             d["people"][0]["logic"] = logic
             r = solve(d, ({0: 0}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [expected, 4, 4, 6, 1])
+
+    def test_taokouzi_wang_neighbors(self):
+        name = "讨口子王"
+        d = game(range(36), {name: [1, 25], "逻辑走位": [2, 15], "钢铁意志": [1, 15]}, mode="star")
+        # C1 与 D2 是斜角。D1、C2 同时有闪避卡也只给 C1 加一次，不反向加星。
+        for sense, others, expected in [
+            (249, {}, 4),
+            (250, {3: "钢铁意志", 9: "逻辑走位"}, 5),
+            (499, {3: "逻辑走位"}, 8),
+            (500, {3: "逻辑走位", 8: "逻辑走位"}, 9),
+        ]:
+            with self.subTest(sense=sense):
+                d["people"][0]["sense"] = sense
+                r = solve(d, ({0: 0}, {2: name, **others}, []))
+                self.assertEqual(r["cards"][2]["star"], expected)
+                self.assertFalse(r["cards"][2]["active"])
+                if 3 in others:
+                    self.assertEqual(r["cards"][3]["star"], 1)
+        d["grid"] = "OOT" + "O" * 32 + "T"
+        d["people"][0]["sense"] = 9999
+        r = solve(d, ({0: 0}, {35: name}, []))
+        self.assertEqual(r["cards"][35]["star"], 4)
+        self.assertEqual(r["traits"], [])
+        r = solve(d, ({0: 0}, {2: name}, []))
+        self.assertEqual((r["cards"][2]["star"], r["cards"][2]["lost"]), (25, 18))
+        self.assertEqual(r["traits"], [name])
+        self.assertEqual(r["people"][0]["buffs"], {"抗压": 3.8, "攻击": 2.1, "连携加成": 1.8})
+        self.assertEqual(r["best"][3], 28)
+
+    def test_taokouzi_wang_highest_and_copies(self):
+        name = "讨口子王"
+        d = game(range(36), {name: [1, 25], name + "@2": [1, 25]}, count=3, mode="star")
+        d["people"] = [dict(d["people"][0], sense=s) for s in (499, 750, 1500)]
+        r = solve(d, ({0: 0, 1: 3, 2: 28}, {2: name, 8: name + "@2"}, []))
+        self.assertEqual([r["cards"][p]["star"] for p in (2, 8)], [10, 11])
+        # 两张都相邻最高感知机体时，能达到按同类库存计算的上界。
+        r = solve(d, ({0: 0, 1: 28, 2: 3}, {2: name, 8: name + "@2"}, []))
+        self.assertEqual(r["total"], 36)
+        self.assertEqual(r["total"], upper_stars(d))
 
     def test_zizai_jiyi(self):
         name = "自在极意"
@@ -494,6 +533,11 @@ class TestOptimizer(unittest.TestCase):
         self.check_brute_force({0, 1, 2, 6, 7, 8, 12, 13},
                                {"战歌起": [1, 30], "高能时刻": [1, 25], "小巧思": [1, 25], "钢铁意志": [1, 15]},
                                logic=650, will=480, sense=450)
+
+    def test_taokouzi_wang_brute_force(self):
+        self.check_brute_force({0, 1, 2, 6, 7, 8, 12, 13},
+                               {"讨口子王": [1, 25], "直觉闪身": [1, 15], "逻辑走位": [1, 15], "钢铁意志": [1, 15]},
+                               sense=500)
 
     def check_brute_force(self, cells, stock, **stats):
         d = game(cells, stock)

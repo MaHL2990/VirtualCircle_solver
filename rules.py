@@ -328,6 +328,8 @@ def score(d, units, placed, extra):
                 give(s // 500, [p] + matching(N8[p], "破招"))
             case "贴贴":
                 give((8 if len(near) >= 2 else 3 * bool(near)) + s // 400)
+            case "讨口子王":
+                give(3 + 3 * bool(same) + s // 250)
             case "记仇":
                 give(5 * bool(matching(ROW[p], kind[p])))
             case "全面戒备":

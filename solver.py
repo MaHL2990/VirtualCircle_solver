@@ -92,6 +92,7 @@ def upper_stars(d):
             "抱头蹲防": min(5, same) * (2 + 3 * (logic >= 400)),
             "鲸落": 2 * min(9, cards) + min(9, same) * (sense // 500),
             "贴贴": (8 if size > 1 else 3) + sense // 400,
+            "讨口子王": 3 + 3 * (same > 1) + sense // 250,
             "联动": 2 + 3 * min(9, cards) * (same > 1),
             "洞察破绽": 3 * (same > 1),
             "逻辑瞄准": 3,
@@ -607,6 +608,8 @@ def solve(d, fixed=None):
                     spread([p] + N8[p], highest("sense", 500), t)
                 case "贴贴":
                     val += 3 * near + 5 * atleast(n, 2) + highest("sense", 400)
+                case "讨口子王":
+                    val += 3 + 3 * atleast(count(N4[p], t)) + highest("sense", 250)
                 case "记仇":
                     val += 5 * atleast(count(ROW[p], t))
                 case "全面戒备":
