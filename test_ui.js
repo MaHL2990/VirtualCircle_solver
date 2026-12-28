@@ -5,11 +5,18 @@ const {runInNewContext}=require('node:vm')
 const cards=require('./cards.json')
 const fields={choose:{},cap:{},cardInfo:{}}
 // 暂停初始化的数据请求，单独检查界面逻辑。
-const {traitText,rememberResult,solveInput,cache,showCard,buffText}=runInNewContext(readFileSync('static/ui.js','utf8')+`
+const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget}=runInNewContext(readFileSync('static/ui.js','utf8')+`
 d={mode:'star',stock:{}}
 data={cards,variants:{}}
-;({traitText,rememberResult,solveInput,cache,showCard,buffText})`,{
+;({traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget})`,{
   window:{},fetch:()=>new Promise(()=>{}),cards,document:{getElementById:id=>fields[id]}
+})
+
+test('搜索预算只迁移旧默认值，保留自定义时长和升级后重新选择的 4 秒',()=>{
+  assert.equal(restoreBudget({d:{}},15),15)
+  assert.equal(restoreBudget({d:{seconds:4}},15),15)
+  assert.equal(restoreBudget({d:{seconds:20}},15),20)
+  assert.equal(restoreBudget({d:{seconds:4},defaultSeconds:15},15),4)
 })
 
 test('新卡按截图品质设置上限，特性数值标为截图样本',()=>{

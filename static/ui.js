@@ -6,8 +6,13 @@ const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较�
 const key='xuhuan.v1', coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
 const fresh=()=>({logic:0,will:0,sense:0,base:[0,0,0,0],attack:40,pressure:400,highest:''})
 let data,d,r,brush='O',editing=true,example=true,version=0,cache={}
+function restoreBudget(stored,defaultSeconds){
+  // 旧版会自动保存默认的 4 秒。只迁移一次，之后用户可自行改回 4 秒。
+  const seconds=stored.d.seconds
+  return seconds==null||(!stored.defaultSeconds&&seconds===4)?defaultSeconds:seconds
+}
 function save(){
-  try{localStorage.setItem(key,JSON.stringify({d,example}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
+  try{localStorage.setItem(key,JSON.stringify({d,example,defaultSeconds:data.sample.seconds}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
   catch{$('saved').textContent='浏览器未允许保存'}
 }
 function status(msg,bad=false){
@@ -350,7 +355,14 @@ async function init(){
   $('solve').onclick=run
   $('demo').onclick=()=>{if(confirm('用演示配置替换当前对局？')){d=structuredClone(data.sample);example=true;form()}}
   $('reset').onclick=()=>{if(confirm('清空机体数据和库存，保留芯盒与解锁状态？')){d.people=[fresh()];d.stock={};d.count=1;d.required=[];example=false;form()}}
-  try{const stored=JSON.parse(localStorage.getItem(key));if(stored){d=stored.d;example=stored.example}}catch{}
+  try{
+    const stored=JSON.parse(localStorage.getItem(key))
+    if(stored?.d){
+      d=stored.d
+      d.seconds=restoreBudget(stored,data.sample.seconds)
+      example=stored.example
+    }
+  }catch{}
   d??=structuredClone(data.sample)
   if(!d.scoringVersion){d.mode='mix';d.scoringVersion=2}
   form()

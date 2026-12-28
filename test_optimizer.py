@@ -625,6 +625,7 @@ class TestOptimizer(unittest.TestCase):
     def test_api(self):
         c = app.test_client()
         data = c.get("/data").json
+        self.assertEqual(data["sample"]["seconds"], 15)
         self.assertEqual(len(data["cards"]), len(CARDS))
         self.assertEqual(len(data["variants"]), 3 * len(CARDS))
         with c.get("/icons") as icons:

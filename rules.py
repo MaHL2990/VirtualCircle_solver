@@ -110,7 +110,7 @@ SAMPLE = dict(
     logic=318,
     count=1,
     mode="mix",
-    seconds=4,
+    seconds=15,
     people=[dict(logic=300, will=400, sense=500, base=[0] * 4, attack=40, pressure=400, highest="")],
     stock={
         "直觉闪身": [2, 15],
