@@ -181,7 +181,7 @@
       for(const t of names)for(const [k,c] of Object.entries(data.cards))if(c.kind===t)name.add(new Option(k,k))
       name.value=g.name;name.title=g.items.map(a=>a.side?a.place:coord(a.place)).join('、')
       const cap=document.createElement('select')
-      for(const [n,desc] of [[0,'上限'],[15,'绿 15'],[20,'蓝 20'],[25,'紫 25']])cap.add(new Option(desc,n))
+      for(const [n,desc] of [[0,'上限'],[15,'绿 15'],[20,'蓝 20'],[25,'紫 25'],[30,'橙 30']])cap.add(new Option(desc,n))
       cap.value=g.cap
       const count=document.createElement('input')
       count.type='number';count.min=0;count.max=32;count.value=g.n;count.title='可见张数'

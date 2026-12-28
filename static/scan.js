@@ -106,7 +106,7 @@ const CardScan = (() => {
 
   function quality(c){
     const a=pixels(c)
-    const counts=[0,0,0]
+    const counts=[0,0,0,0]
     let white=0
     for(let y=3;y<130;y+=2)for(let x=4;x<130;x+=2){
       const p=4*(y*134+x),r=a[p],g=a[p+1],b=a[p+2]
@@ -115,6 +115,7 @@ const CardScan = (() => {
       if(g>r+48&&g>b+42&&g>135)counts[0]++
       else if(b>g+21&&g>r+23&&b>165)counts[1]++
       else if(b>r+29&&r>g+13&&b>160)counts[2]++
+      else if(r>200&&g>130&&r>=g&&g>b+80)counts[3]++
     }
     const peak=Math.max(...counts)
     if(white<850)return null
@@ -395,5 +396,5 @@ const CardScan = (() => {
     if(!hits.length||hits[0].d>.065||hits[1]&&hits[1].d-hits[0].d<.025)return ''
     return hits[0].name
   }
-  return {analyze,diff,label,stitch,pattern,unit,unitStats,matchFace}
+  return {analyze,quality,diff,label,stitch,pattern,unit,unitStats,matchFace}
 })()

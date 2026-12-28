@@ -364,5 +364,32 @@
       {"when": "芯盒逻辑每满 600", "stars": 1}
     ],
     "trait": {"specialOnly": true, "effect": "每次触发招式时提升会心值", "normal": "+2%（最多提升 12%）", "win": "+7%（最多提升 42%）", "logic": "浮动", "sample": true}
+  },
+  "战歌起": {
+    "kind": "破招",
+    "bonuses": {"1": {"攻击": 2.8, "抗压": 2.9, "协同": 5}},
+    "placement": [
+      {"when": "固定", "stars": 5, "target": "同列心得卡（含自身）"},
+      {"when": "邻接最高感知每满 150", "stars": 2, "target": "同列心得卡（含自身）"}
+    ],
+    "trait": {"specialOnly": true, "effect": "每回合开始时降低对手当前同接", "normal": "4%", "win": "17%", "logic": 0}
+  },
+  "高能时刻": {
+    "kind": "会心",
+    "bonuses": {"1": {"攻击": 2.8, "抗压": 2.9, "抗压穿透": 1.0}},
+    "placement": [
+      {"when": "邻接机体", "stars": 2, "target": "自身和八邻域卡"},
+      {"when": "邻接意志 ≥ 480", "stars": 1, "target": "自身和上下左右邻接卡"}
+    ],
+    "trait": {"specialOnly": true, "effect": "全队协同增加", "normal": "6 点", "win": "27 点", "logic": 0}
+  },
+  "小巧思": {
+    "kind": "闪避",
+    "bonuses": {"1": {"抗压": 3.8, "攻击": 2.1, "驻场加成": 2.0}},
+    "placement": [
+      {"when": "上下左右恰好邻接 1 张心得卡", "stars": 3, "target": "自身和该卡"},
+      {"when": "芯盒逻辑每满 650", "stars": 1}
+    ],
+    "trait": {"specialOnly": true, "effect": "每回合开始时减少对手行动值", "normal": "0.08 点", "win": "0.32 点", "logic": 0}
   }
 }

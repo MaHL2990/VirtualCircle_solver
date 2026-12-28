@@ -152,7 +152,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 44)
+        self.assertEqual(len(CARDS), 47)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -314,9 +314,64 @@ class TestOptimizer(unittest.TestCase):
             self.assertEqual([r["cards"][p]["star"] for p in layout], stars)
             self.assertEqual(r["people"][0]["buffs"], {"攻击": 2.8, "抗压": 2.9, "抗压穿透": 1.0})
 
+    def test_zhangeqi(self):
+        # C1 同时相邻两台机体，取最高感知。C3 受益，F3 不受益。
+        d = game(range(36), {"战歌起": [2, 30], "钢铁意志": [2, 99]}, count=2, mode="star")
+        d["people"] = [dict(d["people"][0], sense=v) for v in (149, 0, 9999)]
+        layout = {2: "战歌起", 14: "钢铁意志", 17: "钢铁意志"}
+        for sense, gain in [(149, 5), (150, 7), (299, 7), (300, 9), (1800, 29)]:
+            d["people"][1]["sense"] = sense
+            r = solve(d, ({0: 0, 1: 3}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], [1 + gain, 1 + gain, 1])
+            for person in r["people"]:
+                self.assertEqual(person["buffs"], {"攻击": 2.8, "抗压": 2.9, "协同": 5})
+        r = solve(d, ({0: 0, 1: 3}, {**layout, 32: "战歌起"}, []))
+        self.assertEqual((r["cards"][2]["star"], r["cards"][2]["lost"]), (30, 5))
+        self.assertEqual(r["cards"][14]["star"], 35)
+
+    def test_gaoneng_shike(self):
+        d = game(range(36), {"高能时刻": [1, 25], "钢铁意志": [3, 15]})
+        layout = {2: "高能时刻", 3: "钢铁意志", 9: "钢铁意志", 14: "钢铁意志"}
+        for will, expected in [(479, [3, 3, 3, 1]), (480, [4, 4, 3, 1])]:
+            d["people"][0]["will"] = will
+            r = solve(d, ({0: 0}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], expected)
+            self.assertEqual(r["people"][0]["buffs"], {"攻击": 2.8, "抗压": 2.9, "抗压穿透": 1})
+        # 机体只在斜角时不触发。两台都满足时也只触发一次。
+        r = solve(d, ({0: 0}, {14: "高能时刻", 15: "钢铁意志"}, []))
+        self.assertEqual(r["total"], 5)
+        d["people"] *= 2
+        d["count"] = 2
+        r = solve(d, ({0: 0, 1: 3}, {2: "高能时刻"}, []))
+        self.assertEqual(r["cards"][2]["star"], 4)
+
+    def test_xiaoqiaosi(self):
+        d = game(range(36), {"小巧思": [2, 25], "钢铁意志": [1, 15], "逻辑瞄准": [1, 15]}, count=2)
+        d["people"] = [dict(d["people"][0], logic=v) for v in (300, 0, 9999)]
+        for logic, others, expected in [
+            (349, {9: "钢铁意志"}, [1, 1]),
+            (350, {8: "逻辑瞄准", 9: "钢铁意志"}, [5, 4, 1]),
+            (999, {8: "逻辑瞄准", 3: "钢铁意志"}, [2, 1, 1]),
+            (1000, {8: "小巧思"}, [9, 9]),
+        ]:
+            d["people"][1]["logic"] = logic
+            layout = {2: "小巧思", **others}
+            r = solve(d, ({0: 0, 1: 24}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], expected)
+            self.assertEqual(r["people"][0]["buffs"]["驻场加成"], 4 if others.get(8) == "小巧思" else 2)
+
+    def test_three_required_cards(self):
+        cards = {"战歌起": [2, 30], "高能时刻": [1, 25], "小巧思": [1, 25]}
+        d = dict(SAMPLE, stock=SAMPLE["stock"] | cards, required=list(cards), seconds=1)
+        r = solve_browser(d)
+        self.assertEqual(set(r["traits"]), set(cards))
+        self.assertEqual(len(r["unlock"]), 2)
+        self.assertLessEqual(r["total"], upper_stars(d))
+
     def test_special_only_cards(self):
         # 唯一可放卡的特殊格 F1 远离机体，两个版本都应能满足必激活。
-        for name, stars in [("同社情", 6), ("放手一搏", 4), ("先手必胜", 4), ("绝对专注", 7)]:
+        for name, stars in [("同社情", 6), ("放手一搏", 4), ("先手必胜", 4), ("绝对专注", 7),
+                            ("战歌起", 6), ("高能时刻", 1), ("小巧思", 3)]:
             d = game([], {name: [1, 20]}, grid="OOXXXT" + "OOXXXX" + "X" * 24,
                      required=[name], mode="star", seconds=1)
             d["people"][0]["logic"] = 1300
@@ -433,7 +488,16 @@ class TestOptimizer(unittest.TestCase):
     def test_brute_force(self):
         cells = {0, 1, 2, 6, 7, 8, 12, 13}
         stock = {"限流": [1, 25], "贴贴": [1, 15], "鲸落": [1, 15], "精准格挡": [1, 20]}
+        self.check_brute_force(cells, stock)
+
+    def test_new_cards_brute_force(self):
+        self.check_brute_force({0, 1, 2, 6, 7, 8, 12, 13},
+                               {"战歌起": [1, 30], "高能时刻": [1, 25], "小巧思": [1, 25], "钢铁意志": [1, 15]},
+                               logic=650, will=480, sense=450)
+
+    def check_brute_force(self, cells, stock, **stats):
         d = game(cells, stock)
+        d["people"][0].update(stats)
         d["grid"] = "OOT" + d["grid"][3:]
         d["people"][0]["base"] = [10, 2, 0, 4]
         expected = {k: 0 for k in ["sum", "star", "min", "top3"]}

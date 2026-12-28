@@ -119,11 +119,15 @@ function stock(){
     $('stock').append(el)
   }
 }
+function buffText(name,value){
+  return name+' +'+value+(name==='协同'?' 点':'%')
+}
 function showCard(code){
   const k=$('choose').value,c=data.variants[code]||data.cards[k]
-  $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')+'。'+c.rule
+  $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')+'。'+c.rule
   $('cap').disabled=!!d.stock[k]
   $('cap').value=d.stock[k]?.[1]??({
+    战歌起:30,高能时刻:25,小巧思:25,
     限流:25,掌控节奏:25,正面压制:25,同社情:25,先手必胜:25,绝对专注:25,
     摸头闪避:20,自在极意:20,奖池叠加:20,放手一搏:20
   }[k]||15)
@@ -145,7 +149,7 @@ function traitText(c,logic){
 function detail(p){
   const a=r.cards[p], c=data.variants[a.code]
   const sources=Object.entries(a.sources).map(([k,v])=>k+' +'+v).join(' · ')
-  const buffs=Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')
+  const buffs=Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')
   $('detail').textContent=coord(p)+' '+a.name+' Lv.'+c.level+(c.estimated?'（属性估算）':'')+'  '+a.star+'★'+(a.lost?'（溢出 '+a.lost+'）':'')+'\n'+sources+'\n'+
     (a.near.length?'机体 '+a.near.map(i=>i+1).join('、')+' 获得 '+c.kind+' +'+r.total+'，'+buffs:'未相邻机体，不提供相邻属性加成')+
     '\n'+c.rule+(c.trait?'\n'+(a.active?'已激活':'未激活')+' · '+traitText(c,r.logic):'')
@@ -232,7 +236,7 @@ function report(){
   const unique=[...new Set(r.traits)]
   lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(unique.join('、')||'无')+'</p><details><summary>查看加成与计分说明</summary>')
   if(d.box==='聚光灯++')lines.push('<p>聚光灯++　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+'　驻场增伤 +'+b.damage+'%</p>')
-  for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>k+' +'+v+'%').join('　')+'</p>')
+  for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>buffText(k,v)).join('　')+'</p>')
   if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
   if(Object.values(r.cards).some(a=>data.variants[a.code].estimated))lines.push('<p>部分卡牌等级尚无实测面板，使用同类卡的估算比例。</p>')
   lines.push('</details></section>')

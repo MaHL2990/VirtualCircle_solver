@@ -5,10 +5,10 @@ const {runInNewContext}=require('node:vm')
 const cards=require('./cards.json')
 const fields={choose:{},cap:{},cardInfo:{}}
 // 暂停初始化的数据请求，单独检查界面逻辑。
-const {traitText,rememberResult,solveInput,cache,showCard}=runInNewContext(readFileSync('static/ui.js','utf8')+`
+const {traitText,rememberResult,solveInput,cache,showCard,buffText}=runInNewContext(readFileSync('static/ui.js','utf8')+`
 d={mode:'star',stock:{}}
 data={cards,variants:{}}
-;({traitText,rememberResult,solveInput,cache,showCard})`,{
+;({traitText,rememberResult,solveInput,cache,showCard,buffText})`,{
   window:{},fetch:()=>new Promise(()=>{}),cards,document:{getElementById:id=>fields[id]}
 })
 
@@ -26,6 +26,23 @@ test('新卡按截图品质设置上限，特性数值标为截图样本',()=>{
     assert.equal(traitText({name,...c},300),
       c.trait.effect+'（截图样本，随芯盒逻辑提升） · 常态 '+normal+' · '+c.kind+'胜出 '+win)
   }
+})
+
+test('三张新卡的品质、逻辑 0 样本及协同单位',()=>{
+  for(const [name,cap,normal,win] of [
+    ['战歌起',30,'4%','17%'],
+    ['高能时刻',25,'6 点','27 点'],
+    ['小巧思',25,'0.08 点','0.32 点']
+  ]){
+    fields.choose.value=name
+    showCard()
+    assert.equal(fields.cap.value,cap)
+    const c=cards[name]
+    assert.equal(traitText({name,...c},650),
+      c.trait.effect+'（样本逻辑 0） · 常态 '+normal+' · '+c.kind+'胜出 '+win)
+  }
+  assert.equal(buffText('协同',5),'协同 +5 点')
+  assert.equal(buffText('攻击',2.8),'攻击 +2.8%')
 })
 
 test('切换目标和重算保留本局最高星，不沿用综合评分的最优标记',()=>{

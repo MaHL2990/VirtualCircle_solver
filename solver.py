@@ -80,6 +80,9 @@ def upper_stars(d):
             "放手一搏": 3 + 3 * (will >= 300),
             "先手必胜": 3 + 2 * (logic // 400) + 2 * min(5, same - 1),
             "绝对专注": 4 * min(6, same) + team_logic // 600,
+            "战歌起": (5 + 2 * (sense // 150)) * min(6, cards),
+            "高能时刻": 2 * min(9, cards) + min(5, cards) * (will >= 480),
+            "小巧思": 6 * (cards >= 2) + team_logic // 650,
             "心眼": 4 * (same > 1) + 2 * (will >= 100),
             "提前待机": 4 + logic // 300,
             "年功序列": same + cards * ((total >= 600) + (total >= 1500)),
@@ -195,6 +198,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
     anchors.sort(reverse=True)
 
     pool = [k for k, (n, _) in d["stock"].items() for _ in range(n)]
+    required = set(d["required"])
     for attempt in range(54 if thorough else 35):
         if deadline is not None and time.perf_counter() >= deadline:
             break
@@ -210,6 +214,9 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
             )
             if not options:
                 break
+            # 无锚点的试摆优先补足必激活所需的特殊格，其他轮次仍可探索不同路径。
+            if required and not focus and sum(d["grid"][p] in "TS" for p in avail) < len(required):
+                options = [q for q in options if d["grid"][q] == "S"] or options
             if focus:
                 _, root, ring = focus
                 rng.shuffle(options)
@@ -234,12 +241,24 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
         rng.shuffle(cells)
         rng.shuffle(names)
         cells.sort(key=lambda q: (q not in near, d["grid"][q] not in "TS"))
-        names.sort(
-            key=lambda k: (
-                VARIANTS[k]["name"] not in d["required"],
-                not bool(VARIANTS[k]["trait"]) if attempt % 2 else False,
-            )
-        )
+        if attempt % 2:
+            names.sort(key=lambda k: not VARIANTS[k]["trait"])
+        if required:
+            # 每种必激活卡先留一张，优先给必须贴机体的卡分配相邻特殊格。
+            special = [p for p in cells if d["grid"][p] in "TS"]
+            if len(special) < len(required):
+                continue
+            chosen = {}
+            for code in names:
+                name = VARIANTS[code]["name"]
+                if name in required:
+                    chosen.setdefault(name, code)
+            first = sorted(chosen.values(), key=lambda k: bool(VARIANTS[k]["trait"].get("specialOnly")))
+            reserved = special[:len(first)]
+            for code in first:
+                names.remove(code)
+            names = first + names
+            cells = reserved + [p for p in cells if p not in reserved]
         layout = dict(zip(cells, names))
         current = None
         for turn in range(21 if thorough else 8):
@@ -558,6 +577,15 @@ def solve(d, fixed=None):
                     other_types = count(COL[p]) - count(COL[p], t)
                     spread([p] + COL[p], 4 * (1 - atleast(other_types)))
                     val += quotient(600, "logic")
+                case "战歌起":
+                    spread([p] + COL[p], 5 + 2 * highest("sense", 150))
+                case "高能时刻":
+                    spread([p] + N8[p], 2 * near)
+                    spread([p] + N4[p], threshold("will", 480))
+                case "小巧思":
+                    others = count(N4[p])
+                    spread([p] + N4[p], 3 * (atleast(others) - atleast(others, 2)))
+                    val += quotient(650, "logic")
                 case "心眼":
                     val += 4 * atleast(count(COL[p], t)) + 2 * threshold("will", 100)
                 case "提前待机":
