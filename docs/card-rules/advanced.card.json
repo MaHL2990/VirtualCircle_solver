@@ -1,0 +1,37 @@
+{
+  "name": "联动试验卡",
+  "kind": "crit",
+  "rarity": "orange",
+  "tags": ["support"],
+  "levels": [
+    {"level": 1, "stars": 1, "bonuses": {"attack": 2.8}},
+    {"level": 2, "stars": 3, "bonuses": {"attack": 4.3}}
+  ],
+  "trait": null,
+  "let": {
+    "partners": "n8.crit | n8.break | tag(n8, 'support')",
+    "tiers": "min(3, max(adj.will) // 200)",
+    "ready": "count(n8.break) >= 1 and (self.special or sum(team.logic) >= 600)"
+  },
+  "rules": [
+    {
+      "id": "resonance",
+      "group": "stance",
+      "when": "ready and not (count(n4.block) > 0)",
+      "effects": [
+        {"op": "addStars", "to": "self", "value": "2 * tiers"},
+        {"op": "addStars", "to": "partners", "value": "tiers + choose(target.special, 1, 0)"}
+      ]
+    },
+    {
+      "id": "fallback",
+      "group": "stance",
+      "effects": [{"op": "addStars", "to": "self", "value": 1}]
+    },
+    {
+      "id": "formation",
+      "when": "count(adj) >= 2",
+      "effects": [{"op": "addStars", "to": "(row | col) & board.crit", "value": 2}]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+#market h2{margin-bottom:8px}
+#market .sellToggle{flex:1.4;align-self:center;font-size:13px;color:#32364b}
+#sellPrice{display:block;margin-left:21px;font-size:12px;color:var(--muted)}
+#market input:invalid{border-color:#bc622e;background:#fff9ed}
+#pricePanel{margin:9px 0}
+#priceSummary{font-size:12px;color:var(--muted)}
+#prices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px}
+#prices label,.offer .price{padding:2px 4px;border-radius:6px;color:var(--priceInk);background:var(--priceBg);font-size:12px;text-align:center}
+#prices input{padding:4px 1px;margin:0;font-size:13px;appearance:textfield;text-align:center;background:white}
+#prices input::-webkit-inner-spin-button{appearance:none}
+.price15{--priceBg:#daf6e2;--priceInk:#17613c}
+.price20{--priceBg:#dcf1ff;--priceInk:#175d93}
+.price25{--priceBg:#efe8ff;--priceInk:#6638b4}
+.price30{--priceBg:#fff1bf;--priceInk:#805807}
+#shopAdd{border:0;background:var(--purple);color:white}
+#shopAdd:hover:not(:disabled){background:#5237ca}
+#shop{overflow:auto;max-height:31vh;padding-right:4px}
+.offer{padding:7px 0;border-top:1px solid var(--border)}
+.offer .row+.row{margin-top:3px}
+.shopFooter{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#market p{font-size:12px;margin-top:5px}
+#resetPrices,#clearShop{font-size:12px;padding:3px 6px}
+#tradePlan{background:#fbfaff;border-color:#dcd3fa}
+#tradePlan h2{margin-bottom:6px}
+.tradeLine{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:6px 0;font-size:13px;border-bottom:1px solid var(--border)}
+.tradeLine b{color:var(--purple)}
+.tradeLine.sell b,.tradeLine.sell strong{color:#146346}
+.tradeLine span+span{color:var(--muted);font-size:12px}
+.tradeLine strong{min-width:70px;text-align:right}
+@media(max-width:430px){.tradeLine{gap:4px;font-size:12px}.tradeLine strong{min-width:54px}}

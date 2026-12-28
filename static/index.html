@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>虚环 · 心得卡配装（非官方）</title>
 <link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="static/shop.css">
 </head>
 <body>
 <header><div class="logo">✦</div><h1>虚环 <em>/</em> 心得卡配装 <small>非官方</small></h1><span id="saved"></span><button id="importBtn">识别截图　Ctrl + V</button><button id="demo">载入演示</button><button id="reset">新对局</button></header>
@@ -34,14 +35,29 @@
       <div class="row"><b>剩余解锁</b><input type="number" id="scanBudget" min="0" max="36"><span id="budgetHint"></span></div>
     </div>
     <div>
-      <h2 id="scanCount"></h2>
-      <div id="scanCards"></div>
-      <p>同名卡按可见张数合计。可改卡名、上限和数量，数量为 0 时忽略。漏掉的卡也能在导入后补录。</p>
+      <div id="scanTrade" hidden>
+        <div class="ptReview">
+          <label><input type="checkbox" id="updateMarket"> 更新商店与 PT</label>
+          <span id="ptFace"></span>
+          <label>可用 PT <input id="scanPT" type="number" required min="0" max="9999999" step="1"></label>
+        </div>
+        <p id="ptHint"></p>
+      </div>
+      <div id="reviewCards">
+        <div id="marketReview" hidden>
+          <h2 id="offerCount"></h2>
+          <div id="scanOffers" class="scanList"></div>
+          <div id="priceReview"></div>
+        </div>
+        <h2 id="scanCount"></h2>
+        <div id="scanCards" class="scanList"></div>
+      </div>
+      <p>点卡名可输入关键词或拼音首字母，按回车选中。黄色行请补全，数量填 0 可跳过。</p>
     </div>
   </div>
   <p id="mergeHint"></p>
   <div class="scanFooter">
-    <label><input type="checkbox" id="replaceStock"> 仅保留本图卡牌，覆盖现有库存</label>
+    <label><input type="checkbox" id="replaceStock"> 用本图持卡覆盖原库存</label>
     <label><input type="checkbox" id="remember" checked> 记住图标</label>
     <button id="applyScan">确认导入</button>
   </div>
@@ -55,6 +71,8 @@
 <p>切换芯盒会重置为联赛初始盘面。选「通用」保留当前盘面。</p>
 <div class="line"><label>上阵数量<select id="count"></select></label>
 <label>芯盒逻辑<output id="logic"></output></label></div>
+<label>全队总感知（含未上阵成员）<input type="number" id="teamSense" min="0" max="29997" step="1" placeholder="留空按上阵感知估算" aria-describedby="senseHint"></label>
+<p id="senseHint"></p>
 <p id="boxRule"></p>
 <div id="presets" class="row">
 <button id="pattern">仅套底纹</button>
@@ -89,17 +107,37 @@
 <div id="report"></div>
 </div>
 <aside class="inventory">
+<section id="market">
+<h2>商店可购 <span id="shopQty"></span></h2>
+<div class="line">
+  <label>当前 PT<input id="pt" type="number" min="0" max="9999999" step="1" required></label>
+  <label class="sellToggle"><input id="allowSell" type="checkbox"> 允许卖出未用的持卡（含卸下的卡）<span id="sellPrice"></span></label>
+</div>
+<p id="sellOrder" hidden>优先卖低品质，同品质先卖低等级。</p>
+<details id="pricePanel">
+  <summary>购买单价 <span id="priceSummary"></span></summary>
+  <div id="prices"></div>
+  <p>按卡牌原始品质定价。黄卡单价为暂估值，可按实际价格修正。</p>
+  <button id="resetPrices">恢复默认单价</button>
+</details>
+<div class="line">
+  <label>添加可购卡牌<input id="shopChoose" type="search" placeholder="卡名或首字母"></label>
+  <button id="shopAdd" aria-label="添加一张商店可购卡" disabled>＋</button>
+</div>
+<div id="shop"></div>
+<div class="shopFooter"><p>计算时按预算选购，持卡不会自动变动。</p><button id="clearShop" hidden>清空商店</button></div>
+</section>
 <section><h2>持有心得卡 <span id="qty"></span></h2>
-<div class="line"><label>选择卡牌<select id="choose"></select></label>
-<label>上限<select id="cap"><option value="15">绿 15</option><option value="20">蓝 20</option><option value="25">紫 25</option><option value="30">橙 30</option></select></label><button id="add">＋</button></div>
-<details><summary>查看选中卡牌</summary>
+<div class="line"><label>搜索卡牌 · 支持首字母<input id="choose" type="search" placeholder="卡名或首字母"></label>
+<label>上限<select id="cap"><option value="15">绿 15</option><option value="20">蓝 20</option><option value="25">紫 25</option><option value="30">黄 30</option></select></label><button id="add" aria-label="添加一张心得卡" disabled>＋</button></div>
+<details id="cardPreview" hidden><summary>查看选中卡牌</summary>
 <div class="line"><label>预览等级<select id="previewLevel"></select></label>
 <label id="logicLabel">预览芯盒逻辑<input type="number" min="0" max="3000" value="0" id="previewLogic"></label></div>
 <p id="cardInfo"></p><p id="traitInfo"></p></details>
 <div id="stock"></div>
 <p>带特性的卡放在特殊格即可激活，无需相邻机体。新卡默认 1 级，可在库存中调到 9 级，每次移动一张。预览不改变库存。</p>
 </section>
-<details class="note"><summary>规则假设与使用说明</summary><p>顶部总星等于有效卡星加每机体 3 星。每张相邻卡给对应拼点加全盘总星，同类暂按叠加。只计上阵者感知。聚光灯++仅可上阵 1 台。心之壁的同行包含自身，限流计入本卡。</p><p>芯盒逻辑取上阵机体之和。特性按不同名称计分，战斗特性数值仅供参考。通用芯盒仅计算卡牌和机体星数。</p><p>浏览器自动保存配置。解锁结果只作建议，在游戏中解锁后点「沿用解锁」。</p></details>
+<details class="note"><summary>规则假设与使用说明</summary><p>顶部总星等于有效卡星加每机体 3 星。每张相邻卡给对应拼点加全盘总星，同类暂按叠加。全队总感知影响芯盒和全队感知类效果，相邻条件仍看单个机体。聚光灯++仅可上阵 1 台。心之壁的同行包含自身，限流计入本卡。</p><p>芯盒逻辑取上阵机体之和。特性按不同名称计分，战斗特性数值仅供参考。通用芯盒仅计算卡牌和机体星数。</p><p>浏览器自动保存配置。解锁结果只作建议，在游戏中解锁后点「沿用解锁」。</p></details>
 <details class="note"><summary>免责声明</summary>
 <p>本工具由玩家独立开发，未经《虚环》项目组或腾讯官方背书。游戏名称、商标及相关内容的权利归各权利人所有。</p>
 <p>数据来自「满月回」测试记录及公开配置表。识别、特性预览和求解结果仅供参考，请以游戏内实际显示为准。</p>
@@ -107,6 +145,9 @@
 </details>
 </aside>
 </main>
+<script src="static/card-picker.js"></script>
+<script src="static/card-features.js"></script>
+<script src="static/shop.js"></script>
 <script src="static/ui.js"></script>
 <script src="static/scan.js"></script>
 <script src="static/import.js"></script>

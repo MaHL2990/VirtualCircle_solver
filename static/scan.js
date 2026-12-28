@@ -82,16 +82,20 @@ const CardScan = (() => {
   }
 
   // 忽略左上特殊格角标、右上属性图标和底部文字。灰度分块允许少量缩放和动画高光。
-  function icon(c){
+  function icon(c,weights){
     const a=pixels(c)
     let code=''
     for(let y=6;y<102;y+=6)for(let x=7;x<127;x+=6){
       if((x<43&&y<42-x*.75)||(x>=85&&y<48))continue
-      let n=0
+      let n=0,glare=0
       for(let i=0;i<6;i++)for(let j=0;j<6;j++){
         const p=4*((y+j)*c.width+x+i)
-        n+=Math.min(1,Math.max(0,(233-Math.min(a[p],a[p+1],a[p+2]))/164))
+        const lo=Math.min(a[p],a[p+1],a[p+2]),hi=Math.max(a[p],a[p+1],a[p+2])
+        n+=Math.min(1,Math.max(0,(233-lo)/164))
+        if(hi>178&&hi-lo>28)glare++
       }
+      // 黑白主图中，高亮彩色像素越多，越可能被蓝色或粉色流光遮住。
+      if(weights)weights.push(1-.9*glare/36)
       code+=Math.round(n*15/36).toString(16)
     }
     return code
@@ -102,6 +106,60 @@ const CardScan = (() => {
     let e=0
     for(let i=0;i<a.length;i++)e+=Math.abs(parseInt(a[i],16)-parseInt(b[i],16))
     return e/(a.length*15)
+  }
+
+  // 右上角的属性图案有独立的配色。只在颜色明显且单一时用于校验。
+  function badge(c){
+    const a=pixels(c),counts=[0,0,0,0]
+    for(let y=6;y<42;y++)for(let x=92;x<128;x++){
+      const z=4*(y*c.width+x),r=a[z],g=a[z+1],b=a[z+2]
+      if(r>170&&g>165&&b+70<g)counts[0]++
+      else if(r>165&&r>g+70&&b>g+22)counts[1]++
+      else if(b>160&&g>r+35&&b>g+20)counts[2]++
+      else if(b>155&&b>r+25&&r>g+12)counts[3]++
+    }
+    const peak=Math.max(...counts)
+    if(peak<70||peak<.75*counts.reduce((a,b)=>a+b))return ''
+    return ['break','crit','dodge','block'][counts.indexOf(peak)]
+  }
+
+  // 流光会冲淡部分笔画。按两边的墨迹总能量归一化，空白重合不算证据。
+  // 保留旧图标编码，头像识别仍沿用原来的 diff。
+  function iconLoss(a,b,weights){
+    if(!a||!b||a.length!==b.length)return 1
+    let error=0,energy=0
+    for(let i=0;i<a.length;i++){
+      const x=parseInt(a[i],16),y=parseInt(b[i],16)
+      const w=weights?.[i]??1
+      error+=w*(x-y)**2
+      energy+=w*(x*x+y*y)
+    }
+    return energy?error/energy:1
+  }
+  function samples(cards,templates,learned){
+    const builtIn=typeof CardFeatures==='undefined'?{}:CardFeatures
+    const bank=Object.entries(cards).map(([k,c])=>[k,builtIn[c.id]])
+    bank.push(...Object.entries(templates),...learned)
+    return bank.filter(pair=>Array.isArray(pair)&&Object.hasOwn(cards,pair[0])&&
+      typeof pair[1]==='string'&&/^[\da-f]{248}$/i.test(pair[1]))
+  }
+  function matchIcon(code,cap,kind,cards,bank,weights){
+    // 每个名字只保留最接近的一个样本，避免同名卡在比较前两名时互相干扰。
+    const best=new Map()
+    for(const [name,sample] of bank){
+      const c=cards[name]
+      const conflict=(kind&&c.kindId!==kind)||(cap&&c.cap!==cap)
+      const loss=iconLoss(code,sample,weights)+(conflict ? .14 : 0)
+      if(!best.has(name)||loss<best.get(name).loss)best.set(name,{name,loss,conflict})
+    }
+    const ranked=[...best.values()].sort((a,b)=>a.loss-b.loss)
+    const top=ranked[0],gap=(ranked[1]?.loss??1)-(top?.loss??1)
+    // 严重流光时仅当类型、品质都有佐证且明显领先次选才放宽阈值。
+    const glare=weights?.some(w=>w<.5)
+    const sure=top&&!top.conflict&&((top.loss<.14&&gap>.035)||
+      (glare&&kind&&cap&&top.loss<.18&&gap>.10))
+    const suggestions=ranked.filter(a=>!a.conflict&&a.loss<.38).slice(0,3).map(a=>a.name)
+    return {name:sure?top.name:'',suggestions}
   }
 
   function quality(c){
@@ -166,7 +224,7 @@ const CardScan = (() => {
       }))
       return {name,loss}
     }).sort((a,b)=>a.loss-b.loss)
-    return {...scores[0],gap:scores[1].loss-scores[0].loss}
+    return scores.length?{...scores[0],gap:(scores[1]?.loss??1)-scores[0].loss}:{}
   }
   function label(c,names){
     const mask=glyph(crop(c,7,103,120,26),(r,g,b)=>r<133&&g<159&&b<183)
@@ -289,7 +347,77 @@ const CardScan = (() => {
     return {rows,...selectedFace(src,a,w,h,s)}
   }
 
-  function analyze(src,names,templates,learned,previous='',boxes=[]){
+  // 买入页由左侧选项卡的绿色下划线定位。回收页的下划线在右半，不能当成商品。
+  function buyTab(panel){
+    const a=pixels(panel)
+    function stripe(offset){
+      for(let y=4;y<22;y++){
+        let n=0
+        for(let x=offset;x<offset+250;x++){
+          const i=4*(y*panel.width+x),r=a[i],g=a[i+1],b=a[i+2]
+          if(g>172&&g>r+36&&g>b+52)n++
+        }
+        if(n>195)return true
+      }
+      return false
+    }
+    return stripe(78)&&!stripe(366)
+  }
+
+  function parsePT(text,balance){
+    // “本次花费 / 当前持有 PT” 取斜线后的余额，不扣减尚未确认的交易。
+    const match=balance?/^\d{1,6}\/(\d{1,6})PT$/.exec(text):/^([1-9]\d{0,5})PT$/.exec(text)
+    return match?Number(match[1]):null
+  }
+  function readPT(line,balance){
+    const a=pixels(line),cols=new Uint8Array(line.width)
+    // 彩色价签压缩后蓝色容易渗入深色笔画，同时参考绿色通道。
+    const ink=balance?(r,g,b)=>Math.min(r,g,b)>130:(r,g,b)=>Math.max(r,g,b)+g<280
+    for(let y=0;y<line.height;y++)for(let x=0;x<line.width;x++){
+      const i=4*(y*line.width+x)
+      if(ink(a[i],a[i+1],a[i+2]))cols[x]++
+    }
+    const styles=balance?['bold 30px Arial','bold 30px "Microsoft YaHei"','30px Arial']:
+      ['30px Arial','30px "Microsoft YaHei"','30px SimHei']
+    let text=''
+    for(let x=0;x<line.width;x++){
+      if(!cols[x])continue
+      const start=x
+      while(cols[x])x++
+      if(x-start<5||x-start>22||text.length>=15)return null
+      const part=glyph(crop(line,start,0,x-start,line.height),ink,16)
+      const hit=readText(part,[...'0123456789/PT'],styles,16)
+      if(!(hit.loss<.27&&hit.gap>.012))return null
+      text+=hit.name
+    }
+    return parsePT(text,balance)
+  }
+
+  function readShop(src,box,card){
+    // 以棋盘左上角为原点复用格距，统一窗口边框、黑边和缩放。
+    const panel=canvas(800,900)
+    panel.getContext('2d').drawImage(src,800-151*box.x/box.sx,12-151*box.y/box.sy,
+      151*src.width/box.sx,151*src.height/box.sy)
+    const shop=[],tradeScreen=buyTab(panel)
+    if(!tradeScreen)return {shop,tradeScreen,pt:null,ptFace:null}
+    const ptFace=crop(panel,280,847,340,40),pt=readPT(ptFace,true)
+    for(let slot=0;slot<6;slot++){
+      const col=slot%3,row=Math.floor(slot/3),x=60+197*col,y=107+319*row
+      // 商品是长卡。分别归一化主图和卡名，避免把价格栏或“已有”贴纸当作卡名。
+      const face=canvas(134,134),ctx=face.getContext('2d')
+      ctx.drawImage(panel,x,y+3,179,136,0,0,134,102)
+      ctx.drawImage(panel,x,y+148,179,40,0,102,134,30)
+      const cap=quality(face)
+      if(!cap)continue
+      const item=card(face,cap,'商店 '+(row+1)+' 行 '+(col+1)+' 列',false,slot)
+      item.price=readPT(crop(panel,x+9,y+191,161,34),false)
+      shop.push(item)
+    }
+    return {shop,tradeScreen,pt,ptFace}
+  }
+
+  function analyze(src,cards,templates={},learned=[],previous='',boxes=[]){
+    const bank=samples(cards,templates,learned),names=Object.keys(cards)
     const box=locate(src),c=normalize(src,box)
     const title=glyph(crop(c,205,32,170,43),(r,g,b)=>Math.min(r,g,b)>188)
     // Arial 的窄加号更接近「聚光灯++」标题，中文沿用系统回退字体。
@@ -297,19 +425,16 @@ const CardScan = (() => {
     const preset=hit.loss<.22&&hit.gap>.06?hit.name:''
     const seen=[],board=[]
     function card(face,cap,place,side,slot){
-      const code=icon(face)
-      let name='',best=.148,origin=''
-      for(const [k,code2] of [...learned,...Object.entries(templates)]){
-        if(!names.includes(k))continue
-        const distance=diff(code,code2)
-        if(distance<best){best=distance;name=k;origin='图标'}
-        if(distance<.075)break
-      }
-      if(!name&&side){
-        const text=label(face,names)
+      const weights=[],code=icon(face,weights),kind=badge(face)
+      let {name,suggestions}=matchIcon(code,cap,kind,cards,bank,weights)
+      let origin=name?'图标':''
+      // 棋盘只印星数，右侧仓库及商店在色条上印卡名。
+      if(!name&&typeof place==='string'){
+        const options=names.filter(k=>(!kind||cards[k].kindId===kind)&&(!cap||cards[k].cap===cap))
+        const text=label(face,options)
         if(text.loss<.26&&text.gap>.04){name=text.name;origin='字形待核'}
       }
-      seen.push({face,cap,place,code,name,origin,side,slot})
+      return {face,cap:cap||cards[name]?.cap||0,place,code,name,kind,suggestions,origin,side,slot}
     }
     for(let p=0;p<36;p++){
       const x=151*(p%6)+75.5,y=150+151*Math.floor(p/6)+75.5
@@ -330,7 +455,7 @@ const CardScan = (() => {
       const special=cap!==null?tint>190:covered?['S','T'].includes(previous[p]):edge-mid>8
       const state=open?(special?'T':'O'):(special?'S':'L')
       board.push({state,covered,face})
-      if(cap!==null)card(face,cap,p,false)
+      if(cap!==null)seen.push(card(face,cap,p,false))
     }
     // 右侧卡槽横向固定，纵向跟随滚动条。检测白底横带，再核验下方品质条。
     for(let col=0;col<3;col++){
@@ -348,19 +473,25 @@ const CardScan = (() => {
           if(y-begin>=94&&begin+131<=771){
             const face=crop(c,x,202+begin,134,134),cap=quality(face)
             const row=Math.floor(begin/153)
-            if(cap!==null)card(face,cap,'右'+(col+1)+'列 · '+(row+1),true,row*3+col)
+            if(cap!==null)seen.push(card(face,cap,'右'+(col+1)+'列 · '+(row+1),true,row*3+col))
           }
           begin=-1
         }
       }
     }
-    for(const a of seen.filter(q=>!q.name)){
-      const similar=seen.find(q=>q.name&&diff(q.code,a.code)<.135)
-      if(similar){a.name=similar.name;a.origin='同图标'}
+    const trade=readShop(src,box,card)
+    const visible=seen.concat(trade.shop)
+    const known=visible.filter(q=>q.name).map(q=>[q.name,q.code])
+    for(const a of visible.filter(q=>!q.name)){
+      const {name}=matchIcon(a.code,a.cap,a.kind,cards,known)
+      if(name&&(!a.suggestions.length||a.suggestions[0]===name)&&
+          matchIcon(a.code,a.cap,a.kind,cards,bank.concat(known)).name===name){
+        a.name=name;a.cap||=cards[name].cap;a.origin='同图标'
+      }
     }
     const onBoard=seen.filter(a=>!a.side).length
     if(board.filter(a=>a.covered).length>15||board.every(a=>a.state==='L'))throw Error('画面不完整，请使用芯盒全屏截图。')
-    return {board,seen,onBoard,budget:budget(c),box,preset}
+    return {board,seen,onBoard,budget:budget(c),box,preset,...trade}
   }
   // 版型仅决定底纹，解锁进度以截图或当前对局为准。
   function pattern(grid,layout){
@@ -397,5 +528,5 @@ const CardScan = (() => {
     if(!hits.length||hits[0].d>.065||hits[1]&&hits[1].d-hits[0].d<.025)return ''
     return hits[0].name
   }
-  return {analyze,quality,diff,label,stitch,pattern,unit,unitStats,matchFace}
+  return {analyze,buyTab,parsePT,icon,matchIcon,samples,badge,quality,diff,label,stitch,pattern,unit,unitStats,matchFace}
 })()

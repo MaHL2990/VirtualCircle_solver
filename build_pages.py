@@ -8,6 +8,8 @@ import tarfile
 from pathlib import Path
 from urllib.request import urlopen
 
+from card_db import CARD_PATH, DB_VERSION
+from trade import PRICES, SELL_PRICE
 from rules import BOXES, CARDS, SAMPLE, VARIANTS, WEIGHTS
 
 
@@ -30,17 +32,20 @@ def build():
     runtime = site / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
     (site / "static").mkdir(exist_ok=True)
-    for name in ("rules.py", "solver.py", "cp_model_wasm.py", "cards.json", "LICENSE"):
+    shutil.copyfile(CARD_PATH, site / "cards.v2.json")
+    for name in ("rules.py", "solver.py", "cp_model_wasm.py", "card_lang.py", "card_db.py",
+                 "star_bounds.py", "trade.py", "card_cp.py", "cards.schema.json", "LICENSE"):
         shutil.copyfile(name, site / name)
-    for name in ("style.css", "ui.js", "scan.js", "import.js", "pages.js", "worker.js"):
+    for name in ("style.css", "shop.css", "shop.js", "ui.js", "card-picker.js", "card-features.js", "scan.js", "import.js", "pages.js", "worker.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
     shutil.copyfile("static/isolation.js", site / "isolation.js")
-    data = dict(boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)
+    data = dict(dbVersion=DB_VERSION, prices=PRICES, sellPrice=SELL_PRICE,
+                boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)
     (site / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     html = Path("static/index.html").read_text(encoding="utf-8")
     html = html.replace('<script src="static/ui.js">', '<script src="static/pages.js"></script>\n<script src="static/ui.js">')
     html = html.replace('<div id="report">', '''<p>浏览器本地求解，CP-SAT 不可用时自动切换为试摆。
-<a href="https://github.com/UtsumiEr1c3/VCircle_optimizer">下载本机版</a></p>
+<a href="https://github.com/MaHL2990/VCircle_optimizer">MaHL 维护版源码</a> · <a href="https://github.com/UtsumiEr1c3/VCircle_optimizer">上游原版</a></p>
 <div id="report">''')
     (site / "index.html").write_text(html, encoding="utf-8")
 

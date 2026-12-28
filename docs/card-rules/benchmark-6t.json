@@ -1,0 +1,1577 @@
+{
+  "baseline": "be6e9c298fd4f026e0b9896f368948fce2ce8466",
+  "python": "3.13.8",
+  "ortools": "9.15.6755",
+  "seed": 42,
+  "workers": 6,
+  "repeats": 3,
+  "cases": {
+    "fixed-48": {
+      "seconds": 4,
+      "stock_types": 4,
+      "original": {
+        "seed_ms": 0.0,
+        "model_ms": 26.21,
+        "solve_ms": 22.11,
+        "wall_ms": 49.178,
+        "value": 48,
+        "stars": 48,
+        "variables": 1546,
+        "constraints": 2755,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 41.971,
+            "seed_ms": 0.0,
+            "model_ms": 26.48,
+            "solve_ms": 14.3,
+            "variables": 1546,
+            "constraints": 2755,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 48,
+            "unlocks": 0,
+            "native_value": 48,
+            "value": 48
+          },
+          {
+            "wall_ms": 50.756,
+            "seed_ms": 0.0,
+            "model_ms": 26.21,
+            "solve_ms": 23.29,
+            "variables": 1546,
+            "constraints": 2755,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 48,
+            "unlocks": 0,
+            "native_value": 48,
+            "value": 48
+          },
+          {
+            "wall_ms": 49.178,
+            "seed_ms": 0.0,
+            "model_ms": 25.97,
+            "solve_ms": 22.11,
+            "variables": 1546,
+            "constraints": 2755,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 48,
+            "unlocks": 0,
+            "native_value": 48,
+            "value": 48
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 0.0,
+        "model_ms": 16.74,
+        "solve_ms": 17.2,
+        "wall_ms": 35.907,
+        "value": 48,
+        "stars": 48,
+        "variables": 702,
+        "constraints": 1103,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 31.406,
+            "seed_ms": 0.0,
+            "model_ms": 16.74,
+            "solve_ms": 13.48,
+            "variables": 702,
+            "constraints": 1103,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 48,
+            "unlocks": 0,
+            "native_value": 48,
+            "value": 48
+          },
+          {
+            "wall_ms": 35.907,
+            "seed_ms": 0.0,
+            "model_ms": 17.77,
+            "solve_ms": 17.2,
+            "variables": 702,
+            "constraints": 1103,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 48,
+            "unlocks": 0,
+            "native_value": 48,
+            "value": 48
+          },
+          {
+            "wall_ms": 36.125,
+            "seed_ms": 0.0,
+            "model_ms": 16.56,
+            "solve_ms": 18.49,
+            "variables": 702,
+            "constraints": 1103,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 48,
+            "unlocks": 0,
+            "native_value": 48,
+            "value": 48
+          }
+        ]
+      }
+    },
+    "fixed-full-1": {
+      "seconds": 4,
+      "stock_types": 58,
+      "common_reference": {
+        "top3": 884,
+        "min": 0,
+        "attack": 484520,
+        "pressure": 7090800,
+        "traits": 12
+      },
+      "original": {
+        "seed_ms": 0.0,
+        "model_ms": 503.07,
+        "solve_ms": 151.29,
+        "wall_ms": 661.897,
+        "value": 90.0,
+        "stars": 221,
+        "variables": 18380,
+        "constraints": 34610,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 658.312,
+            "seed_ms": 0.0,
+            "model_ms": 503.07,
+            "solve_ms": 144.5,
+            "variables": 18380,
+            "constraints": 34610,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 221,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 661.897,
+            "seed_ms": 0.0,
+            "model_ms": 497.99,
+            "solve_ms": 151.29,
+            "variables": 18380,
+            "constraints": 34610,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 221,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 676.975,
+            "seed_ms": 0.0,
+            "model_ms": 506.57,
+            "solve_ms": 157.22,
+            "variables": 18380,
+            "constraints": 34610,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 221,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 0.0,
+        "model_ms": 256.76,
+        "solve_ms": 58.02,
+        "wall_ms": 321.553,
+        "value": 90.0,
+        "stars": 221,
+        "variables": 7506,
+        "constraints": 12652,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 311.016,
+            "seed_ms": 0.0,
+            "model_ms": 243.1,
+            "solve_ms": 59.35,
+            "variables": 7506,
+            "constraints": 12652,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 221,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 321.553,
+            "seed_ms": 0.0,
+            "model_ms": 261.01,
+            "solve_ms": 52.0,
+            "variables": 7506,
+            "constraints": 12652,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 221,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 323.361,
+            "seed_ms": 0.0,
+            "model_ms": 256.76,
+            "solve_ms": 58.02,
+            "variables": 7506,
+            "constraints": 12652,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 221,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          }
+        ]
+      }
+    },
+    "fixed-full-2": {
+      "seconds": 4,
+      "stock_types": 58,
+      "common_reference": {
+        "top3": 1936,
+        "min": 0,
+        "attack": 531000,
+        "pressure": 7755600,
+        "traits": 12
+      },
+      "original": {
+        "seed_ms": 0.0,
+        "model_ms": 512.59,
+        "solve_ms": 142.06,
+        "wall_ms": 662.814,
+        "value": 90.0,
+        "stars": 242,
+        "variables": 18380,
+        "constraints": 34610,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 667.458,
+            "seed_ms": 0.0,
+            "model_ms": 513.18,
+            "solve_ms": 143.06,
+            "variables": 18380,
+            "constraints": 34610,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 242,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 652.913,
+            "seed_ms": 0.0,
+            "model_ms": 498.51,
+            "solve_ms": 142.06,
+            "variables": 18380,
+            "constraints": 34610,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 242,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 662.814,
+            "seed_ms": 0.0,
+            "model_ms": 512.59,
+            "solve_ms": 138.76,
+            "variables": 18380,
+            "constraints": 34610,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 242,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 0.0,
+        "model_ms": 247.78,
+        "solve_ms": 54.01,
+        "wall_ms": 310.37,
+        "value": 90.0,
+        "stars": 242,
+        "variables": 7506,
+        "constraints": 12652,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 311.697,
+            "seed_ms": 0.0,
+            "model_ms": 244.52,
+            "solve_ms": 59.16,
+            "variables": 7506,
+            "constraints": 12652,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 242,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 308.874,
+            "seed_ms": 0.0,
+            "model_ms": 249.52,
+            "solve_ms": 50.17,
+            "variables": 7506,
+            "constraints": 12652,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 242,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 310.37,
+            "seed_ms": 0.0,
+            "model_ms": 247.78,
+            "solve_ms": 54.01,
+            "variables": 7506,
+            "constraints": 12652,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 242,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          }
+        ]
+      }
+    },
+    "small-star": {
+      "seconds": 4,
+      "stock_types": 4,
+      "enumerated": 3939,
+      "original": {
+        "seed_ms": 63.07,
+        "model_ms": 5.55,
+        "solve_ms": 25.41,
+        "wall_ms": 95.879,
+        "value": 30,
+        "stars": 30,
+        "variables": 267,
+        "constraints": 450,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 93.544,
+            "seed_ms": 63.07,
+            "model_ms": 5.55,
+            "solve_ms": 24.29,
+            "variables": 267,
+            "constraints": 450,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 30,
+            "value": 30
+          },
+          {
+            "wall_ms": 98.742,
+            "seed_ms": 60.18,
+            "model_ms": 5.54,
+            "solve_ms": 32.35,
+            "variables": 267,
+            "constraints": 450,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 30,
+            "value": 30
+          },
+          {
+            "wall_ms": 95.879,
+            "seed_ms": 63.48,
+            "model_ms": 6.33,
+            "solve_ms": 25.41,
+            "variables": 267,
+            "constraints": 450,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 30,
+            "value": 30
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 58.16,
+        "model_ms": 5.6,
+        "solve_ms": 33.33,
+        "wall_ms": 97.047,
+        "value": 30,
+        "stars": 30,
+        "variables": 198,
+        "constraints": 305,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 95.867,
+            "seed_ms": 58.16,
+            "model_ms": 5.6,
+            "solve_ms": 31.46,
+            "variables": 198,
+            "constraints": 305,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 30,
+            "value": 30
+          },
+          {
+            "wall_ms": 97.047,
+            "seed_ms": 56.51,
+            "model_ms": 5.21,
+            "solve_ms": 34.6,
+            "variables": 198,
+            "constraints": 305,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 30,
+            "value": 30
+          },
+          {
+            "wall_ms": 97.884,
+            "seed_ms": 58.32,
+            "model_ms": 5.6,
+            "solve_ms": 33.33,
+            "variables": 198,
+            "constraints": 305,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 30,
+            "value": 30
+          }
+        ]
+      }
+    },
+    "small-sum": {
+      "seconds": 4,
+      "stock_types": 4,
+      "enumerated": 3939,
+      "original": {
+        "seed_ms": 15.65,
+        "model_ms": 5.25,
+        "solve_ms": 30.52,
+        "wall_ms": 52.572,
+        "value": 128,
+        "stars": 28,
+        "variables": 304,
+        "constraints": 512,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 67.413,
+            "seed_ms": 15.95,
+            "model_ms": 5.25,
+            "solve_ms": 45.74,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 50.962,
+            "seed_ms": 15.23,
+            "model_ms": 5.05,
+            "solve_ms": 30.2,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 52.572,
+            "seed_ms": 15.65,
+            "model_ms": 5.79,
+            "solve_ms": 30.52,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 14.17,
+        "model_ms": 6.19,
+        "solve_ms": 30.97,
+        "wall_ms": 52.151,
+        "value": 128,
+        "stars": 28,
+        "variables": 235,
+        "constraints": 367,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 66.392,
+            "seed_ms": 14.98,
+            "model_ms": 5.83,
+            "solve_ms": 44.97,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 51.861,
+            "seed_ms": 14.17,
+            "model_ms": 6.19,
+            "solve_ms": 30.97,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 52.151,
+            "seed_ms": 14.17,
+            "model_ms": 6.36,
+            "solve_ms": 30.89,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          }
+        ]
+      }
+    },
+    "small-top3": {
+      "seconds": 4,
+      "stock_types": 4,
+      "enumerated": 3939,
+      "original": {
+        "seed_ms": 15.2,
+        "model_ms": 5.87,
+        "solve_ms": 29.19,
+        "wall_ms": 50.801,
+        "value": 128,
+        "stars": 28,
+        "variables": 304,
+        "constraints": 512,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 64.037,
+            "seed_ms": 15.79,
+            "model_ms": 5.87,
+            "solve_ms": 41.87,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 50.801,
+            "seed_ms": 15.02,
+            "model_ms": 6.31,
+            "solve_ms": 28.93,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 49.988,
+            "seed_ms": 15.2,
+            "model_ms": 5.07,
+            "solve_ms": 29.19,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 15.24,
+        "model_ms": 5.76,
+        "solve_ms": 30.93,
+        "wall_ms": 51.125,
+        "value": 128,
+        "stars": 28,
+        "variables": 235,
+        "constraints": 367,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 51.125,
+            "seed_ms": 15.32,
+            "model_ms": 5.82,
+            "solve_ms": 29.39,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 50.839,
+            "seed_ms": 13.58,
+            "model_ms": 5.76,
+            "solve_ms": 30.93,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          },
+          {
+            "wall_ms": 65.78,
+            "seed_ms": 15.24,
+            "model_ms": 5.7,
+            "solve_ms": 44.3,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 128,
+            "value": 128
+          }
+        ]
+      }
+    },
+    "small-min": {
+      "seconds": 4,
+      "stock_types": 4,
+      "enumerated": 3939,
+      "original": {
+        "seed_ms": 14.86,
+        "model_ms": 5.02,
+        "solve_ms": 31.96,
+        "wall_ms": 52.094,
+        "value": 0,
+        "stars": 30,
+        "variables": 304,
+        "constraints": 512,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 64.267,
+            "seed_ms": 14.86,
+            "model_ms": 7.33,
+            "solve_ms": 41.6,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 0,
+            "value": 0
+          },
+          {
+            "wall_ms": 50.708,
+            "seed_ms": 15.34,
+            "model_ms": 5.02,
+            "solve_ms": 29.83,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 0,
+            "value": 0
+          },
+          {
+            "wall_ms": 52.094,
+            "seed_ms": 14.72,
+            "model_ms": 4.96,
+            "solve_ms": 31.96,
+            "variables": 304,
+            "constraints": 512,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 0,
+            "value": 0
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 13.91,
+        "model_ms": 6.14,
+        "solve_ms": 30.89,
+        "wall_ms": 51.696,
+        "value": 0,
+        "stars": 30,
+        "variables": 235,
+        "constraints": 367,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 51.873,
+            "seed_ms": 13.91,
+            "model_ms": 6.14,
+            "solve_ms": 31.25,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 0,
+            "value": 0
+          },
+          {
+            "wall_ms": 51.696,
+            "seed_ms": 14.87,
+            "model_ms": 6.23,
+            "solve_ms": 30.08,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 0,
+            "value": 0
+          },
+          {
+            "wall_ms": 50.837,
+            "seed_ms": 13.76,
+            "model_ms": 5.6,
+            "solve_ms": 30.89,
+            "variables": 235,
+            "constraints": 367,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 30,
+            "unlocks": 0,
+            "native_value": 0,
+            "value": 0
+          }
+        ]
+      }
+    },
+    "small-mix": {
+      "seconds": 4,
+      "stock_types": 4,
+      "common_reference": {
+        "top3": 128,
+        "min": 0,
+        "attack": 43920,
+        "pressure": 453600,
+        "traits": 1
+      },
+      "enumerated": 3939,
+      "original": {
+        "seed_ms": 79.52,
+        "model_ms": 9.37,
+        "solve_ms": 236.6,
+        "wall_ms": 328.81,
+        "value": 90.0,
+        "stars": 28,
+        "variables": 331,
+        "constraints": 559,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 340.237,
+            "seed_ms": 81.24,
+            "model_ms": 10.44,
+            "solve_ms": 240.43,
+            "variables": 331,
+            "constraints": 559,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 328.81,
+            "seed_ms": 76.77,
+            "model_ms": 7.79,
+            "solve_ms": 236.6,
+            "variables": 331,
+            "constraints": 559,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 328.284,
+            "seed_ms": 79.52,
+            "model_ms": 9.37,
+            "solve_ms": 231.23,
+            "variables": 331,
+            "constraints": 559,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 72.18,
+        "model_ms": 8.86,
+        "solve_ms": 240.26,
+        "wall_ms": 331.422,
+        "value": 90.0,
+        "stars": 28,
+        "variables": 262,
+        "constraints": 414,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 331.422,
+            "seed_ms": 72.18,
+            "model_ms": 7.89,
+            "solve_ms": 243.25,
+            "variables": 262,
+            "constraints": 414,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 317.604,
+            "seed_ms": 70.88,
+            "model_ms": 9.08,
+            "solve_ms": 229.81,
+            "variables": 262,
+            "constraints": 414,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          },
+          {
+            "wall_ms": 331.672,
+            "seed_ms": 74.04,
+            "model_ms": 8.86,
+            "solve_ms": 240.26,
+            "variables": 262,
+            "constraints": 414,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL",
+              "OPTIMAL"
+            ],
+            "stars": 28,
+            "unlocks": 0,
+            "native_value": 90.0,
+            "value": 90.0
+          }
+        ]
+      }
+    },
+    "demo-mix": {
+      "seconds": 3,
+      "stock_types": 7,
+      "common_reference": {
+        "top3": 456,
+        "min": 0,
+        "attack": 160440,
+        "pressure": 2190400,
+        "traits": 2
+      },
+      "original": {
+        "seed_ms": 159.7,
+        "model_ms": 72.53,
+        "solve_ms": 3012.58,
+        "wall_ms": 3261.317,
+        "value": 75.0,
+        "stars": 57,
+        "variables": 3622,
+        "constraints": 6586,
+        "statuses": {
+          "optimal": 0,
+          "candidate": 2,
+          "fallback": 1
+        },
+        "samples": [
+          {
+            "wall_ms": 3268.558,
+            "seed_ms": 159.27,
+            "model_ms": 72.53,
+            "solve_ms": 3022.35,
+            "variables": 3622,
+            "constraints": 6586,
+            "status": "candidate",
+            "stages": [
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "FEASIBLE"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 75.0,
+            "value": 75.0
+          },
+          {
+            "wall_ms": 3261.317,
+            "seed_ms": 159.7,
+            "model_ms": 72.94,
+            "solve_ms": 3012.58,
+            "variables": 3622,
+            "constraints": 6586,
+            "status": "candidate",
+            "stages": [
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "FEASIBLE"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 75.0,
+            "value": 75.0
+          },
+          {
+            "wall_ms": 3258.795,
+            "seed_ms": 162.49,
+            "model_ms": 72.27,
+            "solve_ms": 3010.31,
+            "variables": 3622,
+            "constraints": 6586,
+            "status": "fallback",
+            "stages": [
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 75.0,
+            "value": 75.0
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 147.2,
+        "model_ms": 38.98,
+        "solve_ms": 3012.36,
+        "wall_ms": 3212.374,
+        "value": 75.0,
+        "stars": 57,
+        "variables": 1357,
+        "constraints": 2023,
+        "statuses": {
+          "optimal": 0,
+          "candidate": 3,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 3214.933,
+            "seed_ms": 147.61,
+            "model_ms": 39.8,
+            "solve_ms": 3014.32,
+            "variables": 1357,
+            "constraints": 2023,
+            "status": "candidate",
+            "stages": [
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "FEASIBLE"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 75.0,
+            "value": 75.0
+          },
+          {
+            "wall_ms": 3208.171,
+            "seed_ms": 146.58,
+            "model_ms": 37.36,
+            "solve_ms": 3010.99,
+            "variables": 1357,
+            "constraints": 2023,
+            "status": "candidate",
+            "stages": [
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "FEASIBLE"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 75.0,
+            "value": 75.0
+          },
+          {
+            "wall_ms": 3212.374,
+            "seed_ms": 147.2,
+            "model_ms": 38.98,
+            "solve_ms": 3012.36,
+            "variables": 1357,
+            "constraints": 2023,
+            "status": "candidate",
+            "stages": [
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "UNKNOWN",
+              "FEASIBLE"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 75.0,
+            "value": 75.0
+          }
+        ]
+      }
+    },
+    "demo-star": {
+      "seconds": 3,
+      "stock_types": 7,
+      "original": {
+        "seed_ms": 117.58,
+        "model_ms": 63.81,
+        "solve_ms": 191.65,
+        "wall_ms": 372.841,
+        "value": 57,
+        "stars": 57,
+        "variables": 3428,
+        "constraints": 6217,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 370.724,
+            "seed_ms": 117.58,
+            "model_ms": 63.58,
+            "solve_ms": 187.07,
+            "variables": 3428,
+            "constraints": 6217,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 57,
+            "value": 57
+          },
+          {
+            "wall_ms": 372.841,
+            "seed_ms": 112.69,
+            "model_ms": 65.73,
+            "solve_ms": 191.65,
+            "variables": 3428,
+            "constraints": 6217,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 57,
+            "value": 57
+          },
+          {
+            "wall_ms": 390.221,
+            "seed_ms": 117.58,
+            "model_ms": 63.81,
+            "solve_ms": 206.07,
+            "variables": 3428,
+            "constraints": 6217,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 57,
+            "value": 57
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 106.31,
+        "model_ms": 31.06,
+        "solve_ms": 97.78,
+        "wall_ms": 246.208,
+        "value": 57,
+        "stars": 57,
+        "variables": 1163,
+        "constraints": 1654,
+        "statuses": {
+          "optimal": 3,
+          "candidate": 0,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 226.192,
+            "seed_ms": 102.82,
+            "model_ms": 31.01,
+            "solve_ms": 90.68,
+            "variables": 1163,
+            "constraints": 1654,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 57,
+            "value": 57
+          },
+          {
+            "wall_ms": 248.084,
+            "seed_ms": 106.31,
+            "model_ms": 35.93,
+            "solve_ms": 104.02,
+            "variables": 1163,
+            "constraints": 1654,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 57,
+            "value": 57
+          },
+          {
+            "wall_ms": 246.208,
+            "seed_ms": 115.08,
+            "model_ms": 31.06,
+            "solve_ms": 97.78,
+            "variables": 1163,
+            "constraints": 1654,
+            "status": "optimal",
+            "stages": [
+              "OPTIMAL"
+            ],
+            "stars": 57,
+            "unlocks": 0,
+            "native_value": 57,
+            "value": 57
+          }
+        ]
+      }
+    },
+    "large-star": {
+      "seconds": 3,
+      "stock_types": 58,
+      "original": {
+        "seed_ms": 426.23,
+        "model_ms": 471.09,
+        "solve_ms": 3186.19,
+        "wall_ms": 4094.045,
+        "value": 215,
+        "stars": 215,
+        "variables": 16443,
+        "constraints": 28825,
+        "statuses": {
+          "optimal": 0,
+          "candidate": 0,
+          "fallback": 3
+        },
+        "samples": [
+          {
+            "wall_ms": 4152.235,
+            "seed_ms": 432.27,
+            "model_ms": 471.09,
+            "solve_ms": 3243.01,
+            "variables": 16443,
+            "constraints": 28825,
+            "status": "fallback",
+            "stages": [
+              "UNKNOWN"
+            ],
+            "stars": 215,
+            "unlocks": 2,
+            "native_value": 215,
+            "value": 215
+          },
+          {
+            "wall_ms": 4044.584,
+            "seed_ms": 408.56,
+            "model_ms": 455.94,
+            "solve_ms": 3173.12,
+            "variables": 16443,
+            "constraints": 28825,
+            "status": "fallback",
+            "stages": [
+              "UNKNOWN"
+            ],
+            "stars": 215,
+            "unlocks": 2,
+            "native_value": 215,
+            "value": 215
+          },
+          {
+            "wall_ms": 4094.045,
+            "seed_ms": 426.23,
+            "model_ms": 473.39,
+            "solve_ms": 3186.19,
+            "variables": 16443,
+            "constraints": 28825,
+            "status": "fallback",
+            "stages": [
+              "UNKNOWN"
+            ],
+            "stars": 215,
+            "unlocks": 2,
+            "native_value": 215,
+            "value": 215
+          }
+        ]
+      },
+      "current": {
+        "seed_ms": 387.53,
+        "model_ms": 217.91,
+        "solve_ms": 3071.76,
+        "wall_ms": 3691.975,
+        "value": 219,
+        "stars": 219,
+        "variables": 6807,
+        "constraints": 9355,
+        "statuses": {
+          "optimal": 0,
+          "candidate": 3,
+          "fallback": 0
+        },
+        "samples": [
+          {
+            "wall_ms": 3713.08,
+            "seed_ms": 387.53,
+            "model_ms": 214.83,
+            "solve_ms": 3100.11,
+            "variables": 6807,
+            "constraints": 9355,
+            "status": "candidate",
+            "stages": [
+              "FEASIBLE"
+            ],
+            "stars": 219,
+            "unlocks": 2,
+            "native_value": 219,
+            "value": 219
+          },
+          {
+            "wall_ms": 3691.975,
+            "seed_ms": 400.31,
+            "model_ms": 217.91,
+            "solve_ms": 3064.67,
+            "variables": 6807,
+            "constraints": 9355,
+            "status": "candidate",
+            "stages": [
+              "FEASIBLE"
+            ],
+            "stars": 222,
+            "unlocks": 2,
+            "native_value": 222,
+            "value": 222
+          },
+          {
+            "wall_ms": 3691.03,
+            "seed_ms": 386.47,
+            "model_ms": 222.47,
+            "solve_ms": 3071.76,
+            "variables": 6807,
+            "constraints": 9355,
+            "status": "candidate",
+            "stages": [
+              "FEASIBLE"
+            ],
+            "stars": 216,
+            "unlocks": 2,
+            "native_value": 216,
+            "value": 216
+          }
+        ]
+      }
+    }
+  }
+}

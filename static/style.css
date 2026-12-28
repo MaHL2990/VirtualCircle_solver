@@ -23,12 +23,25 @@
 .scanPanel .row{margin-top:10px}
 #scanDialog .row b{width:auto}
 .scanPanel h2{font-size:15px;margin-bottom:7px}
-#scanCards{max-height:clamp(315px,58vh,510px);overflow:auto}
-#scanCards>div{display:grid;align-items:center;grid-template-columns:40px minmax(102px,1fr) 84px 56px 60px;gap:6px;padding:2px;border-bottom:1px solid var(--border)}
-#scanCards .pending{background:#fff1ca}
-#scanCards select,#scanCards input{margin:0;padding:5px}
-#scanCards small{font:12px 'Microsoft YaHei';color:#686580}
-#scanCards canvas{width:40px;border-radius:4px}
+#reviewCards{max-height:clamp(315px,58vh,510px);overflow:auto}
+#scanTrade:not([hidden])+#reviewCards{max-height:clamp(285px,52vh,490px)}
+.ptReview{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ptReview label{display:flex;align-items:center;gap:4px;color:#433885;font-size:13px}
+#scanTrade{background:#f4f1ff;border-radius:10px;padding:8px;margin-bottom:7px}
+#ptFace{flex:1;min-width:85px}
+#ptFace canvas{display:block;width:100%;height:26px;border-radius:5px;object-fit:cover;max-width:190px}
+#scanPT{width:86px;padding:4px 6px;margin:0;background:white}
+#ptHint,#priceReview label{font-size:12px;margin:4px 0 0}
+#priceReview label{color:#87450a}
+#marketReview{margin-bottom:8px}
+#offerCount{color:#6247c3}
+#scanOffers .unitPrice{text-align:center;color:#4e389d;font-size:13px}
+#scanPT:invalid{background:#fff1ca;border-color:#dfa839}
+.scanList>div{display:grid;align-items:center;grid-template-columns:40px minmax(102px,1fr) 84px 56px 60px;gap:6px;padding:2px;border-bottom:1px solid var(--border)}
+.scanList .pending{background:#fff1ca}
+.scanList select,.scanList input{margin:0;padding:5px}
+.scanList small{font:12px 'Microsoft YaHei';color:#686580}
+.scanList canvas{width:40px;border-radius:4px}
 .scanFooter{position:sticky;bottom:0;background:white;z-index:1;margin-top:7px;border-top:1px solid var(--border);padding:10px 0}
 .scanFooter label{font-size:14px}
 #applyScan,#applyUnit{margin-left:auto;padding:8px 26px}
@@ -46,7 +59,7 @@
 #unitRows input:invalid{background:#fff1ca;border-color:#d8a83c}
 #unitRows label:nth-child(4),#unitRows label:nth-child(6){border-top:1px solid var(--border);margin-top:6px;padding-top:9px}
 #scanUnit{color:var(--purple)}
-@media(max-width:850px){.scanPanel{grid-template-columns:1fr}#scanGrid{max-width:400px;margin:auto}#scanDialog{padding:14px}#scanCards>div{grid-template-columns:36px 1fr 72px 46px}#scanCards canvas{width:36px}#scanCards small{display:none}#scanCards select{font-size:12px}#importBtn{font-size:12px;padding:5px}}
+@media(max-width:850px){.scanPanel{grid-template-columns:1fr}#scanGrid{max-width:400px;margin:auto}#scanDialog{padding:14px}.scanList>div{grid-template-columns:36px 1fr 72px 46px}.scanList canvas{width:36px}.scanList small{display:none}.scanList select{font-size:12px}#importBtn{font-size:12px;padding:5px}}
 @media(max-width:540px){#importBtn{order:4}header h1{min-width:130px}}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}
@@ -69,7 +82,15 @@ select,input[type=number]{width:100%;padding:7px 6px;color:#21243a;margin-top:4p
 label{display:block;min-width:0;font-size:12px;color:var(--muted)}
 input[type=checkbox]{accent-color:var(--purple);vertical-align:middle}
 .line,.row,.actions,.stats,#tools{display:flex;align-items:end;gap:8px}
-.line{margin:8px 0}.line label{flex:1}.line label:first-child:has(select){flex:1.6}
+.line{margin:8px 0}.line label{flex:1}.line label:first-child:has(select,.cardSearch){flex:1.6}
+.cardSearch{width:100%;min-width:0;padding:7px 8px;margin-top:4px;background:#f9f9fd;color:#21243a;font-size:14px}
+.cardSearch:focus{outline:2px solid var(--purple);outline-offset:1px}
+.cardChoices{position:fixed;z-index:10;overflow:auto;overscroll-behavior:contain;padding:5px;background:white;color:#232539;font-size:14px;border-radius:10px;border:1px solid var(--border);box-shadow:0 6px 24px #20144724}
+.cardChoices>div{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:6px;cursor:pointer}
+.cardChoices [aria-selected=true]{background:#eeeaff;color:#4e389d;font-weight:600}
+.cardChoices>div:hover{background:#e4ddff}
+.cardChoices small{color:var(--muted);font-size:12px;font-weight:400}
+.scanList .pending .cardSearch{background:#fffaf0;border-color:#dfa839}
 .line button{height:37px}
 #presets{margin-top:8px;flex-wrap:wrap;gap:5px}
 #presets button{flex:1;padding:5px 4px;font-size:12px}

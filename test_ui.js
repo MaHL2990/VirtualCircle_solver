@@ -2,13 +2,17 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
-const cards=require('./cards.json')
-const fields={choose:{},cap:{},cardInfo:{},count:{},previewLevel:{},previewLogic:{value:'0'},traitInfo:{},logicLabel:{}}
+const db=require('./cards.v2.json')
+const cards=Object.fromEntries(Object.values(db.cards).map(c=>[c.name,{
+  ...c,kind:db.kinds[c.kind],cap:c.cap??db.rarities[c.rarity].cap,
+  level:c.levels[0].level,bonuses:c.levels[0].bonuses
+}]))
+const fields={choose:{},add:{},cardPreview:{},cap:{},cardInfo:{},count:{},previewLevel:{},previewLogic:{value:'0'},traitInfo:{},logicLabel:{}}
 // 暂停初始化的数据请求，单独检查界面逻辑。
-const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,d,data}=runInNewContext(readFileSync('static/ui.js','utf8')+`
+const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,senseHint,savedGame,d,data}=runInNewContext(readFileSync('static/ui.js','utf8')+`
 d={mode:'star',stock:{}}
 data={cards,variants:{}}
-;({traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,d,data})`,{
+;({traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,senseHint,savedGame,d,data})`,{
   window:{},fetch:()=>new Promise(()=>{}),cards,document:{getElementById:id=>fields[id]}
 })
 
@@ -40,7 +44,7 @@ test('按上阵人数和总星提示额外加成',()=>{
   d.box='三角进攻'
   assert.match(boxInfo(3),/芯盒逻辑.*240.*会心、闪避.*10★.*援助增伤 \+20%/)
   d.box='合锋破阵'
-  assert.match(boxInfo(2,99),/上阵总感知.*300.*破招、会心.*人数不符.*还差 1★/)
+  assert.match(boxInfo(2,99),/全队总感知.*300.*破招、会心.*人数不符.*还差 1★/)
   assert.match(boxInfo(3,100),/已达 100★.*3 抗压/)
 })
 
@@ -124,6 +128,29 @@ test('切换目标和重算保留本局最高星，不沿用综合评分的最�
   assert.equal(cache.star.unlock.length,0)
 })
 
+test('全队总感知分开显示，未填时才用上阵合计',()=>{
+  data.boxes={区域骑士:{growth:{attr:'sense',name:'骑士直觉',step:300}}}
+  Object.assign(d,{box:'区域骑士',count:2,people:[{sense:295},{sense:283}]})
+  assert.match(senseHint(),/上阵估算 578.*骑士直觉 \+1/)
+  d.teamSense=1382
+  assert.match(senseHint(),/全队 1382.*上阵 578.*骑士直觉 \+4/)
+  d.people.push({sense:804})
+  assert.match(senseHint({people:[{index:0},{index:1}]}),/上阵 578/)
+  delete d.teamSense
+  assert.match(senseHint(),/未填全队值/)
+})
+
+test('第 2 版可沿用唯一的旧存档，保留原记录，优先本版',()=>{
+  const s={getItem(k){return this[k]??null},'xuhuan.v2.vcircle.base@1:a':'旧局'}
+  assert.equal(savedGame(s,'vcircle.base@2:b'),'旧局')
+  assert.equal(savedGame(s,'custom@2:b'),null)
+  s['xuhuan.v2.vcircle.base@1:c']='另一局'
+  assert.equal(savedGame(s,'vcircle.base@2:b'),null)
+  s['xuhuan.v2.vcircle.base@2:b']='新局'
+  assert.equal(savedGame(s,'vcircle.base@2:b'),'新局')
+  assert.equal(s['xuhuan.v2.vcircle.base@1:a'],'旧局')
+})
+
 test('逐一复核已记录逻辑的样本，覆盖档间插值、整数截断和独立封顶',()=>{
   const show=(name,logic)=>traitText(cards[name],logic)
   assert.match(show('讨口子王',500),/前3回合.*常态 3\.7% · 闪避胜出 17\.5%/)
@@ -148,4 +175,80 @@ test('逐一复核已记录逻辑的样本，覆盖档间插值、整数截断�
   assert.match(show('灵活走位',450),/常态 \+3\.1% · 闪避胜出 \+9\.6%/)
   assert.match(show('钓鱼',569),/常态 −6\.8% · 格挡胜出 −18\.8%/)
   assert.match(show('限流',1200),/常态 −15% · 破招胜出 −36\.7%/)
+})
+
+const {search}=runInNewContext(readFileSync('static/card-picker.js','utf8')+'\nCardPicker')
+test('搜索支持部分中文、拼音首字母、类型和编号，完整卡名优先',()=>{
+  assert.equal(search(cards,'仇')[0],'记仇')
+  assert.equal(search(cards,'ＪＣ')[0],'记仇')
+  assert.equal(search(cards,' j c d j ')[0],'奖池叠加')
+  assert.equal(search(cards,'ngxl')[0],'年功序列')
+  assert.equal(search(cards,'心眼')[0],'心眼')
+  assert.ok(search(cards,'格挡').includes('全面戒备'))
+  assert.equal(search({新卡:{kind:'会心',id:'vc:1234'}},'1234')[0],'新卡')
+  assert.equal(search(cards,'不存在的名字').length,0)
+  assert.equal(search(cards,'',['限流'])[0],'限流')
+  assert.equal(search(cards,'记',['限流'])[0],'记仇')
+})
+
+test('手动录入时未匹配的输入不能添加上一张卡',()=>{
+  fields.choose.value='限流'
+  showCard()
+  assert.equal(fields.add.disabled,false)
+  fields.choose.value='限'
+  showCard()
+  assert.equal(fields.add.disabled,true)
+  assert.equal(fields.cardPreview.hidden,true)
+})
+
+test('商店按原始品质计价，买卖清单区分等级，结果不改写持卡与 PT',()=>{
+  const state={stock:{'记仇@3':[1,30]},shop:{战歌起:1},pt:610,prices:{30:635}}
+  const data={prices:{15:60,20:120,25:360,30:720},sellPrice:30,
+    variants:{'记仇@3':{name:'记仇',level:3,cap:20},战歌起:{name:'战歌起',level:1,cap:30}}}
+  const shop=runInNewContext(readFileSync('static/shop.js','utf8')+'\nShopUI',{d:state,data,escapeHtml:s=>s})
+  const before=structuredClone(state)
+  assert.equal(shop.price('记仇@3'),120)
+  assert.equal(shop.price('战歌起'),635)
+  const html=shop.report({pt:610,buy:{战歌起:1},sell:{'记仇@3':1},cost:635,earned:30,balance:5})
+  assert.match(html,/卖出.*记仇 Lv.3 × 1.*单价 30.*买入.*战歌起 Lv.1 × 1.*单价 635/)
+  assert.match(html,/剩余 5 PT/)
+  assert.deepEqual(state,before)
+  assert.equal(shop.report(undefined),'')
+})
+
+test('移除最后一张已持有卡后，商店仍有同名卡时保留必激活',()=>{
+  const state={stock:{'记仇@3':[1,20]},shop:{战歌起:1},required:['记仇','战歌起','限流']}
+  const shop=runInNewContext(readFileSync('static/shop.js','utf8')+'\nShopUI',{
+    d:state,levelCodes:name=>[name,name+'@3']
+  })
+  shop.pruneRequired()
+  assert.deepEqual(state.required,['记仇','战歌起'])
+  state.shop={}
+  shop.pruneRequired()
+  assert.deepEqual(state.required,['记仇'])
+})
+
+test('缓存同星同解锁数的方案时优先较低买入开销',()=>{
+  const a={total:100,unlock:[1],trade:{cost:720}},b={...a,trade:{cost:360}}
+  rememberResult('star',a)
+  rememberResult('mix',b)
+  assert.equal(cache.star.trade.cost,360)
+  assert.equal(rememberResult('star',a).trade.cost,360)
+  assert.equal(rememberResult('star',{...a,unlock:[]}).trade.cost,720)
+})
+
+test('卖出顺序按原生品质和等级排序，同星同价时缓存卖出低品质的方案',()=>{
+  const variants={'记仇@3':{name:'记仇',level:3,cap:20},记仇:{name:'记仇',level:1,cap:20},
+    钢铁意志:{name:'钢铁意志',level:1,cap:15},战歌起:{name:'战歌起',level:1,cap:30}}
+  const shop=runInNewContext(readFileSync('static/shop.js','utf8')+'\nShopUI',{
+    data:{variants,prices:{30:720},sellPrice:30},d:{},escapeHtml:s=>s
+  })
+  const trade={pt:630,buy:{战歌起:1},sell:{'记仇@3':1,记仇:1,钢铁意志:1},cost:720,earned:90,balance:0}
+  assert.match(shop.report(trade),/钢铁意志 Lv.1.*记仇 Lv.1.*记仇 Lv.3.*买入/)
+  data.variants=variants
+  const a={total:101,unlock:[],trade},b={...a,trade:{...trade,sell:{钢铁意志:3}}}
+  rememberResult('star',a)
+  rememberResult('mix',b)
+  assert.equal(cache.star.trade,b.trade)
+  assert.equal(rememberResult('star',a).trade,b.trade)
 })

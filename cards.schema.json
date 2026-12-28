@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "虚环心得卡数据库 2.0",
+  "description": "校验数据结构。跨表引用、等级与规则 ID 的唯一性、表达式类型和引擎能力由载入器检查。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "id", "revision", "requires", "kinds",
+    "rarities", "stats", "curveDefaults", "cards"
+  ],
+  "properties": {
+    "$schema": { "$ref": "#/$defs/text" },
+    "schemaVersion": { "const": "2.0" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$" },
+    "revision": { "$ref": "#/$defs/positive" },
+    "requires": { "$ref": "#/$defs/strings" },
+    "kinds": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/text" }
+    },
+    "rarities": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/rarity" }
+    },
+    "stats": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/stat" }
+    },
+    "curveDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["axis", "origin", "step", "interpolation", "tail"],
+      "properties": {
+        "axis": { "const": "team.logic" },
+        "origin": { "const": 0 },
+        "step": { "$ref": "#/$defs/positive" },
+        "interpolation": { "const": "linearQ32" },
+        "tail": { "const": "clamp" }
+      }
+    },
+    "cards": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_.-]*:[a-zA-Z0-9_.-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/card" }
+    },
+    "extensions": { "$ref": "#/$defs/extensions" }
+  },
+  "$defs": {
+    "text": { "type": "string", "pattern": "\\S" },
+    "identifier": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "positive": { "type": "integer", "minimum": 1 },
+    "cap": { "type": "integer", "minimum": 1, "maximum": 99 },
+    "strings": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/text" }
+    },
+    "extensions": {
+      "description": "按点分命名空间保存元数据，例如 mahl.editor。引擎不得执行或解释其中的规则。",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$" }
+    },
+    "rarity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "cap"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "cap": { "$ref": "#/$defs/cap" },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      }
+    },
+    "stat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "unit", "scale"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "unit": { "enum": ["pp", "points"] },
+        "scale": { "enum": [1, 10, 100] },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      }
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "rarity", "levels", "trait", "rules"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "kind": { "$ref": "#/$defs/identifier" },
+        "rarity": { "$ref": "#/$defs/identifier" },
+        "aliases": { "$ref": "#/$defs/strings" },
+        "tags": {
+          "$ref": "#/$defs/strings",
+          "items": { "pattern": "^[^'\\u0000-\\u001F]+$" }
+        },
+        "cap": { "$ref": "#/$defs/cap" },
+        "levels": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/level" } },
+        "trait": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/trait" }] },
+        "let": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/identifier" },
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      }
+    },
+    "level": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "stars", "bonuses"],
+      "properties": {
+        "level": { "$ref": "#/$defs/positive", "maximum": 99 },
+        "stars": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "bonuses": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/identifier" },
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      }
+    },
+    "trait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["activation", "effect", "normal", "win", "params"],
+      "properties": {
+        "activation": { "const": "special" },
+        "effect": { "type": "string" },
+        "normal": { "type": "string" },
+        "win": { "type": "string" },
+        "params": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "number" },
+              { "type": "array", "minItems": 1, "items": { "type": "number" } }
+            ]
+          }
+        },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      }
+    },
+    "expression": { "type": "string", "pattern": "\\S", "maxLength": 512 },
+    "value": {
+      "oneOf": [{ "type": "integer", "minimum": 0 }, { "$ref": "#/$defs/expression" }]
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "effects"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "when": { "$ref": "#/$defs/expression" },
+        "group": { "$ref": "#/$defs/identifier" },
+        "effects": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/effect" } },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "to", "value"],
+      "properties": {
+        "op": { "const": "addStars" },
+        "to": { "$ref": "#/$defs/expression" },
+        "value": { "$ref": "#/$defs/value" },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      }
+    }
+  }
+}

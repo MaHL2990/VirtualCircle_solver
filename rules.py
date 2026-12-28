@@ -1,8 +1,10 @@
 """芯盒几何、数据检查、按实盘逐卡结算。格子以 A1=0 开始，按行排列。"""
 
-import json
 from collections import Counter
-from pathlib import Path
+
+from card_db import CARDS, VARIANTS, PROGRAMS, CARD_PATH, DATABASE, DB_VERSION
+from card_lang import BINARY, MAX_TEAM_SENSE
+from trade import settle, validate_trade
 
 TYPES = ["破招", "格挡", "会心", "闪避"]
 CELLS = range(36)
@@ -18,40 +20,144 @@ for p in CELLS:
         BLOCK[p] = {p, p + 1, p + 6, p + 7}
 
 
-# 卡名用于判断联动，库存键用于区分同名卡的不同等级。
-def variants():
-    table = {}
-    cards = {}
-    source = json.loads(Path(__file__).with_name("cards.json").read_text(encoding="utf-8"))
-    for name, src in source.items():
-        placement = "；".join(
-            f"{p['when']}，{p.get('target', '自身')} +{p['stars']}★" for p in src["placement"]
-        )
-        if src["trait"]:
-            placement += "；放在特殊格上即可激活特性"
-        for key, attrs in src["bonuses"].items():
-            level = int(key)
-            # 沿用十分之一百分点，攻防保持整数供求解器使用，同接减伤保留半个单位。
-            buffs = {}
-            for label, value in attrs.items():
-                hundredths = round(value * 100)
-                buffs[label] = hundredths // 10 if hundredths % 10 == 0 else hundredths / 10
-            code = name if level == 1 else f"{name}@{level}"
-            table[code] = dict(
-                kind=src["kind"],
-                name=name,
-                level=level,
-                bonuses=buffs,
-                rule=f"入盘 +{level}★；{placement}。",
-                trait=bool(src["trait"]),
-                cap=src["cap"],
-            )
-        # 各等级共用同一套战斗参数，接口只需按卡名传一份曲线。
-        cards[name] = dict(table[name], trait=src["trait"])
-    return cards, table
+# 一位对应一格。集合运算在实盘上可直接按位进行，与整数约束编译器独立。
+_BIT = [1 << p for p in CELLS]
+_MASKS = {
+    key: [sum(_BIT[q] for q in cells) for cells in area]
+    for key, area in (("n4", N4), ("n8", N8), ("row", ROW), ("col", COL))
+}
+_MASKS["self"] = _BIT
+_MASKS["board"] = [(1 << 36) - 1] * 36
 
 
-CARDS, VARIANTS = variants()
+def _read(name):
+    area, _, field = name.partition(".")
+    if name == "roster.sense":
+        return lambda ctx: ctx.team_sense
+    if name in ("true", "false"):
+        return lambda ctx: name == "true"
+    if name in ("adj", "team"):
+        return (lambda ctx: ctx.near) if name == "adj" else (lambda ctx: ctx.team)
+    if area in ("self", "target") and field in ("level", "base", "special"):
+        if field == "special":
+            if area == "self":
+                return lambda ctx: bool(ctx.special & _BIT[ctx.p])
+            return lambda ctx: bool(ctx.special & _BIT[ctx.q])
+        if area == "self":
+            return lambda ctx: ctx.card[field]
+        return lambda ctx: ctx.cards[ctx.q][field]
+    mask = _MASKS[area]
+    if not field:
+        return lambda ctx: mask[ctx.p] & ctx.occupied
+    if field == "special":
+        return lambda ctx: mask[ctx.p] & ctx.special
+    if field == "same":
+        return lambda ctx: mask[ctx.p] & ctx.kinds[ctx.card["kindId"]]
+    return lambda ctx: mask[ctx.p] & ctx.kinds.get(field, 0)
+
+
+def _compute(node):
+    """将已检查的节点绑定到封闭的 Python 运算，不在试摆循环中反复解释文本。"""
+    op, args = node.op, node.args
+    if op == "literal":
+        return lambda ctx: args[0]
+    if op == "var":
+        return lambda ctx: ctx.local[args[0]]
+    if op == "read":
+        return _read(args[0])
+    if op in ("tag", "card"):
+        select = _compute(args[0])
+        key = args[1].args[0]
+        if op == "tag":
+            return lambda ctx: select(ctx) & sum(_BIT[p] for p, c in ctx.cards.items() if key in c["tags"])
+        return lambda ctx: select(ctx) & sum(_BIT[p] for p, c in ctx.cards.items() if key == c["id"])
+    if op in ("sum", "max") and args[0].kind == "series":
+        area, attr = args[0].args[0].split(".")
+        seq = _read(area)
+        if op == "max":
+            return lambda ctx: max((ctx.team[i][attr] for i in seq(ctx)), default=0)
+        return lambda ctx: sum(ctx.team[i][attr] for i in seq(ctx))
+    left = _compute(args[0])
+    if op == "count":
+        if args[0].kind == "cards":
+            return lambda ctx: left(ctx).bit_count()
+        return lambda ctx: len(left(ctx))
+    if op == "not":
+        return lambda ctx: not left(ctx)
+    right = _compute(args[1])
+    if op == "choose":
+        other = _compute(args[2])
+        return lambda ctx: right(ctx) if left(ctx) else other(ctx)
+    if op == "-" and node.kind == "cards":
+        return lambda ctx: left(ctx) & ~right(ctx)
+    fn = min if op == "min" else max if op == "max" else BINARY[op]
+    return lambda ctx: fn(left(ctx), right(ctx))
+
+
+def _per_target(node):
+    if node.op == "read":
+        return node.args[0].startswith("target.")
+    return any(_per_target(x) for x in node.args if hasattr(x, "op"))
+
+
+def _plan(program):
+    names, rules = program
+    local = [(k, _compute(v)) for k, v in names.items()]
+    steps = []
+    for _, group, cond, effects in rules:
+        condition = None if cond.op == "read" and cond.args == ("true",) else _compute(cond)
+        actions = [(_compute(to), _compute(n), _per_target(n)) for to, n in effects]
+        steps.append((group, condition, actions))
+    return local, steps
+
+
+_PLANS = {key: _plan(program) for key, program in PROGRAMS.items()}
+
+
+class _Board:
+    """局面快照仅属于本次 score 调用，不在求解任务之间共享计算状态。"""
+    def __init__(self, placed, grid, team, team_sense):
+        self.team = team
+        self.team_sense = team_sense
+        self.cards = {p: VARIANTS[k] for p, k in placed.items()}
+        self.kinds = {}
+        self.local = {}
+        self.occupied = self.special = 0
+        for p, c in self.cards.items():
+            self.occupied |= _BIT[p]
+            if grid[p] in "TS":
+                self.special |= _BIT[p]
+            kind = c["kindId"]
+            self.kinds[kind] = self.kinds.get(kind, 0) | _BIT[p]
+
+    def distribute(self, p, near, sources):
+        self.p, self.card, self.near = p, self.cards[p], near
+        local, steps = _PLANS[self.card["id"]]
+        self.local.clear()
+        for k, expr in local:
+            self.local[k] = expr(self)
+        label = LABEL[p] + self.card["name"]
+        groups = set()
+        for group, condition, effects in steps:
+            if group in groups or (condition and not condition(self)):
+                continue
+            if group:
+                groups.add(group)
+            for select, amount, per_target in effects:
+                scalar = None if per_target else amount(self)
+                if scalar == 0:
+                    continue
+                mask = select(self)
+                while mask:
+                    bit = mask & -mask
+                    mask ^= bit
+                    self.q = bit.bit_length() - 1
+                    gain = amount(self) if per_target else scalar
+                    if gain:
+                        row = sources[self.q]
+                        row[label] = row.get(label, 0) + gain
+
+
 WEIGHTS = {"top3": 45, "min": 10, "attack": 15, "pressure": 15, "traits": 15}
 
 
@@ -104,6 +210,17 @@ BOXES = {
 CORNERS = {0, 4, 24, 28}
 
 
+def _sample_inventory():
+    # 演示局按原表 ID 指定数量，改名仍可用，自定义库缺卡时跳过。
+    sample = {"vc:91203": 2, "vc:92401": 1, "vc:93404": 1, "vc:91401": 1,
+              "vc:93405": 1, "vc:91303": 1, "vc:92202": 1}
+    codes = {v["id"]: code for code, v in VARIANTS.items() if v["level"] == 1}
+    # 旧版演示局对这张卡手填 20 星，和品质默认的 25 星有别。
+    overrides = {"vc:93405": 20}
+    return {codes[k]: [n, overrides.get(k, VARIANTS[codes[k]]["cap"])]
+            for k, n in sample.items() if k in codes}
+
+
 SAMPLE = dict(
     grid="LLSLLLLLOOLLOOOOOSTOOOOLLLOOLLLLLSLL",
     budget=2,
@@ -113,15 +230,7 @@ SAMPLE = dict(
     mode="mix",
     seconds=15,
     people=[dict(logic=300, will=400, sense=500, base=[0] * 4, attack=40, pressure=400, highest="")],
-    stock={
-        "直觉闪身": [2, 15],
-        "痛击弱点": [1, 20],
-        "限流": [1, 25],
-        "意志轰炸": [1, 15],
-        "年功序列": [1, 20],
-        "洞察要害": [1, 15],
-        "摸头闪避": [1, 20],
-    },
+    stock=_sample_inventory(),
     required=[],
 )
 # 仅记录能够读到的格子和星数，不从图标反推卡名。
@@ -181,6 +290,8 @@ def validate(d):
             f"最低分须在 0 到该项满分（{WEIGHTS[k]} 分）之间，最多两位小数",
         )
     check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= 3)
+    if "teamSense" in d:
+        check(num(d["teamSense"], MAX_TEAM_SENSE), f"全队总感知须为 0 至 {MAX_TEAM_SENSE} 的整数")
     check(num(d["count"], len(d["people"])), "固定上阵数不能超过候选机体数")
     lineup_count(d)
     for a in d["people"]:
@@ -195,13 +306,15 @@ def validate(d):
         check(
             name in VARIANTS and num(n, 32) and n and num(cap, 99) and cap, "请检查卡名、数量和星数上限"
         )
+    validate_trade(d)
+    offered = d["stock"].keys() | d.get("shop", {}).keys()
     check(
         isinstance(d["required"], list)
         and all(
-            k in CARDS and CARDS[k]["trait"] and any(VARIANTS[c]["name"] == k for c in d["stock"])
+            k in CARDS and CARDS[k]["trait"] and any(VARIANTS[c]["name"] == k for c in offered)
             for k in d["required"]
         ),
-        "必选特性必须属于持有的特性卡",
+        "必选特性必须属于持有或商店可买的特性卡",
     )
 
 
@@ -230,12 +343,17 @@ def score(d, units, placed, extra):
         check(0 <= i < len(d["people"]) and p in BLOCK and BLOCK[p] <= available, "机体位置无效")
         available -= BLOCK[p]
     check(placed.keys() <= available, "卡牌位置无效")
-    for name, qty in Counter(placed.values()).items():
-        check(name in d["stock"] and qty <= d["stock"][name][0], "超出持卡数")
+    used = Counter(placed.values())
+    if d.get("shop"):
+        trade = settle(d, used)
+    else:
+        for name, qty in used.items():
+            check(name in d["stock"] and qty <= d["stock"][name][0], "超出持卡数")
     team = {i: d["people"][i] for i in units}
     box = d["box"]
     preset = BOXES[box]
-    sense = sum(a["sense"] for a in team.values())
+    # 全队总感知含未上阵成员。旧存档未提供时才用上阵值估算。
+    sense = d["teamSense"] if "teamSense" in d else sum(a["sense"] for a in team.values())
     logic = sum(a["logic"] for a in team.values())
     growth = preset.get("growth")
     if growth:
@@ -244,177 +362,34 @@ def score(d, units, placed, extra):
     adjacent = {p: [i for i, q in units.items() if BLOCK[q].intersection(N4[p])] for p in placed}
     sources = {p: {} for p in placed}
     kind = {p: VARIANTS[k]["kind"] for p, k in placed.items()}
+    frame = _Board(placed, d["grid"], team, sense)
     for p, code in placed.items():
         card = VARIANTS[code]
-        name = card["name"]
-
-        def give(amount, targets=None, label=None):
-            if amount:
-                for j in [p] if targets is None else targets:
-                    key = label or (LABEL[p] + name)
-                    sources[j][key] = sources[j].get(key, 0) + amount
-
-        def matching(cells, t=None):
-            return [q for q in cells if q in placed and (not t or kind[q] == t)]
-
         near = adjacent[p]
-        l, w, s = [max((team[i][k] for i in near), default=0) for k in ("logic", "will", "sense")]
-        same = matching(N4[p], kind[p])
-        a, around = matching(N4[p]), matching(N8[p])
-        give(card["level"], label="入盘")
-        if growth and kind[p] in growth["kinds"]:
-            give(growth_stars, label=growth["name"])
-        if box == "聚光灯++":
-            give(w // 200, label="星光引力")
-        elif box == "村好剑":
-            give(w // 200, label="初心共鸣")
+        row = sources[p]
+        if card["base"]:
+            row["入盘"] = card["base"]
+        if growth and kind[p] in growth["kinds"] and growth_stars:
+            row[growth["name"]] = growth_stars
+        if box in ("聚光灯++", "村好剑"):
+            stars = max((team[i]["will"] for i in near), default=0) // 200
+            if stars:
+                row["星光引力" if box == "聚光灯++" else "初心共鸣"] = stars
         elif len(team) == preset.get("units"):
             if (
                 (box == "三角进攻" and len(near) >= 2)
                 or (box == "合锋破阵" and any(units[i] in CORNERS for i in near))
                 or (box == "区域骑士" and d["grid"][p] in "TS")
             ):
-                give(preset["stars"], label=box)
-        match name:
-            case "暴言":
-                give(2 + 2 * len(a))
-                give(l // 350, [p] + same)
-            case "痛击弱点":
-                give(4 * bool(same) + 2 * (w >= 300))
-            case "意志轰炸" | "逻辑走位" | "洞察要害" | "钢铁意志":
-                give(2 * bool(near))
-            case "直觉闪身" | "意志武器" | "逻辑防卫" | "锋利逻辑":
-                give(1, [p] + same)
-            case "大发明家":
-                give(2 * (len(near) + len(matching(ROW[p], "会心"))) + logic // 450)
-            case "不内耗":
-                give(9 * bool(near))
-                give(w // 300, [p] + matching(ROW[p]))
-            case "闪闪发光":
-                give(4 + s // 150, [p] + around)
-            case "加厚钢板":
-                give(12 if not a else 10 if len(a) == 1 else 0)
-                give(2 * (l // 150))
-                give(l // 150, around)
-            case "上嘴脸":
-                give(6 * (len(matching(ROW[p], "会心")) >= 2) + 2 * (l // 200), [p] + matching(ROW[p]))
-            case "情绪雪崩":
-                give(5 * bool(near) + l // 300, [p] + matching(ROW[p]))
-            case "磨刀石" | "狮子防守" | "精准格挡":
-                if same:
-                    give(1, [p] + same)
-                give(
-                    {"磨刀石": 2 * (w >= 100), "狮子防守": 4 * (l >= 300), "精准格挡": 2 * (l >= 100)}[
-                        name
-                    ]
-                )
-            case "无法选中":
-                give(2 * bool(near) + 4 * (not a))
-            case "会心一击":
-                give(3 * bool(near) + 3 * (w >= 300))
-            case "奖池叠加":
-                give(2 * len(same))
-            case "正面压制":
-                others = matching(ROW[p], "会心")
-                give(3, [p] + others)
-                if others:
-                    give(1, matching(placed, "会心"))
-            case "同社情":
-                give(3 + logic // 650, [p] + matching(COL[p], "格挡"))
-            case "放手一搏":
-                give(3 * (not matching(N4[p], "格挡")) + 3 * (w >= 300))
-            case "先手必胜":
-                give(3 + 2 * (l // 400))
-                give(2, matching(ROW[p], "会心"))
-            case "绝对专注":
-                column = matching(COL[p])
-                if all(kind[q] == "会心" for q in column):
-                    give(4, [p] + column)
-                give(logic // 600)
-            case "战歌起":
-                give(5 + 2 * (s // 150), [p] + matching(COL[p]))
-            case "受击反馈":
-                give(5 + l // 300, [p] + matching(N8[p], "格挡"))
-            case "热血组合技":
-                breaks = matching(N8[p], "破招")
-                steps = w // 200
-                give(5 * bool(breaks) + steps, [p] + matching(N8[p], "会心") + breaks)
-                give(steps)
-            case "高能时刻":
-                if near:
-                    give(2, [p] + around)
-                if w >= 480:
-                    give(1, [p] + a)
-            case "小巧思":
-                if len(a) == 1:
-                    give(3, [p] + a)
-                give(logic // 650)
-            case "心眼":
-                give(4 * bool(matching(COL[p], "会心")) + 2 * (w >= 100))
-            case "提前待机":
-                give(4 * bool(near) + l // 300)
-            case "年功序列":
-                if near:
-                    give(1, matching(placed, "破招"))
-                give((sense >= 600) + (sense >= 1500), placed)
-            case "连吃带拿" | "联动":
-                if matching(N8[p], kind[p]):
-                    give(2 if name == "连吃带拿" else 3, [p] + around)
-                give(2 + sense // 700 if name == "连吃带拿" else 2 * bool(near))
-            case "灵活走位":
-                give(4 * (not matching(COL[p])) + 2 * (s >= 200))
-            case "钓鱼":
-                give(4 * (not same) + w // 350)
-            case "抱头蹲防":
-                give(2 + 3 * (l >= 400), [p] + same)
-            case "鲸落":
-                give(2, [p] + around)
-                give(s // 500, [p] + matching(N8[p], "破招"))
-            case "贴贴":
-                give((8 if len(near) >= 2 else 3 * bool(near)) + s // 400)
-            case "讨口子王":
-                give(3 + 3 * bool(same) + s // 250)
-            case "记仇":
-                give(5 * bool(matching(ROW[p], kind[p])))
-            case "全面戒备":
-                give(3 * bool(near) + 3 * (l >= 300))
-            case "洞察破绽" | "逻辑瞄准" | "感知防线" | "意志避险":
-                give(3 * bool(matching(ROW[p], kind[p])))
-            case "意念合一":
-                give(2 * bool(near) + 3 * (len(near) >= 2))
-            case "全防住了":
-                give(4 * bool(matching(ROW[p], "格挡")) + 2 * (l >= 200))
-            case "摸头闪避":
-                give(3 * bool(near) + 2 * (s >= 120))
-            case "自在极意":
-                give(3 * bool(near) + 3 * (s >= 300))
-            case "心之壁":
-                give(2, matching([p] + ROW[p]))
-                give(3 * (w >= 480), matching([p] + ROW[p], "格挡"))
-            case "中门对狙":
-                give(2, matching([p] + COL[p]))
-                give(sense // 800, matching([p] + ROW[p], "破招"))
-            case "掌控节奏":
-                give(2 * bool(near), matching([p] + ROW[p]))
-                give(2 * (sense // 800), matching([p] + ROW[p], "闪避"))
-            case "逃跑路线":
-                row = matching([p] + ROW[p])
-                if len(row) == 2:
-                    give(3, row)
-                give(2 * (l >= 200), matching(row, "闪避"))
-            case "限流":
-                column = matching([p] + COL[p])
-                if len(column) == 2:
-                    give(3, column)
-                give(sense // 400)
-            case _:
-                raise ValueError("缺少摆放规则 " + name)
+                row[box] = preset["stars"]
+        frame.distribute(p, near, sources)
     cards, traits = {}, []
     for p, code in placed.items():
         card = VARIANTS[code]
         name = card["name"]
         raw = sum(sources[p].values())
-        star = min(raw, d["stock"][code][1])
+        cap = d["stock"][code][1] if code in d["stock"] else card["cap"]
+        star = min(raw, cap)
         active = bool(card["trait"] and d["grid"][p] in "TS")
         if active:
             traits.append(name)
@@ -479,7 +454,9 @@ def score(d, units, placed, extra):
         best=best,
         metrics=metrics,
         logic=logic,
+        teamSense=sense,
         bonus=bonus,
         values=values,
         traits=traits,
+        **({"trade": trade} if d.get("shop") else {}),
     )

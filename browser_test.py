@@ -10,6 +10,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from app import app
+from card_db import DB_VERSION
 from rules import CARDS, SAMPLE, WEIGHTS, rating, score
 from test_optimizer import game
 
@@ -22,12 +23,19 @@ def cases():
     small["people"][0]["base"] = [10, 2, 0, 4]
     for mode in ("sum", "star", "min", "top3", "mix"):
         yield mode, dict(small, mode=mode)
+    # 买一张指定特性卡需要卖出一张。两种原持卡效果相同，应优先卖绿卡。
+    offer = game([], {"钢铁意志": [1, 1], "记仇": [1, 1]}, grid="OOTXXXOOXXXXOXXXXX"+"X"*18,
+                 shop={"摸头闪避": 1}, pt=90, allowSell=True, required=["摸头闪避"], mode="star")
+    yield "trade", offer
+    yield "trade-mix", dict(offer, mode="mix")
     yield "path", game([], {"摸头闪避": [1, 20]}, required=["摸头闪避"],
                        grid="OOLSXX" + "OOLXXX" + "X" * 24, budget=3)
     team = game([0, 1, 2, 3, 4, 6, 7, 9, 10, 24, 25, 30, 31],
                 {"洞察要害": [1, 25]}, count=3, box="三角进攻", mode="star")
     team["people"] *= 3
     yield "team", team
+    yield "roster", game([0,1,2,6,7,8], {"限流":[1,25], "年功序列":[1,25]},
+                         mode="star", box="区域骑士", teamSense=1382)
     yield "breakthrough", game([0, 1, 6, 7, 2, 8, 14, 20, 35],
                               {"战歌起": [4, 24], "钢铁意志": [1, 15]}, box="合锋破阵")
     floors = game([0, 1, 6, 7], {}, minScores={"attack": 7.51})
@@ -45,6 +53,10 @@ def cases():
 
 class StaticSite(http.server.SimpleHTTPRequestHandler):
     # 与 github.io 一样部署在子目录，服务端不设置任何隔离头。
+    # Windows 的注册表有时把 .mjs 映射成 text/plain，Chrome 会拒绝加载。
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                      ".mjs": "text/javascript", ".wasm": "application/wasm"}
+
     def translate_path(self, path):
         return super().translate_path(path.removeprefix("/VCircle_optimizer"))
 
@@ -75,6 +87,7 @@ def verify(d, r):
     for k in ("metrics", "total", "people", "best", "bonus", "unlock"):
         assert r[k] == check[k], (k, r[k], check[k])
     assert {int(p): c for p, c in r["cards"].items()} == check["cards"]
+    assert r.get("trade") == check.get("trade")
     if d["mode"] == "mix":
         parts = rating(check["metrics"], r["reference"])
         assert r["parts"] == {k: v / 10000 for k, v in parts.items()}
@@ -123,7 +136,15 @@ def compare(url, channel):
         browser = pw.chromium.launch(channel=channel)
         for isolated in (True, False):
             page = open_page(browser, url, isolated)
-            page.select_option("#choose", "心之壁")
+            page.fill("#teamSense", "1382")
+            assert "全队 1382" in page.inner_text("#senseHint")
+            page.fill("#teamSense", "")
+            assert "上阵估算" in page.inner_text("#senseHint")
+            page.fill("#choose", "没有这张卡")
+            assert page.is_disabled("#add")
+            page.fill("#choose", "xzb")
+            page.press("#choose", "Enter")
+            assert page.input_value("#choose") == "心之壁"
             page.locator("details:has(#cardInfo) summary").click()
             page.select_option("#previewLevel", "2")
             page.fill("#previewLogic", "235")
@@ -135,15 +156,21 @@ def compare(url, channel):
             level.select_option("心之壁@9")
             assert level.input_value() == "心之壁@9"
             assert page.input_value("#cap") == "25"
+            assert "卡库版本" in query(page, dict(inputs["star"], dbVersion="stale"))["error"]
             for name, d in inputs.items():
-                r = query(page, d)
+                r = query(page, dict(d, dbVersion=DB_VERSION))
                 log("browser", name, d, r)
                 threads = r["timing"]["workers"]
                 assert r["attempts"] == [threads] and (threads > 1 if isolated else threads == 1)
                 if name == "upper":
                     assert r["timing"]["calls"] == 0
                 else:
-                    assert r["timing"]["calls"] == (6 if d["mode"] == "mix" else 1)
+                    expected_calls = 6 if d["mode"] == "mix" else 1
+                    if d.get("shop"):
+                        assert r["trade"] == rows[name][0]["trade"]
+                        assert r["trade"]["cost"] == 120 and r["trade"]["balance"] == 0
+                        expected_calls += 1
+                    assert r["timing"]["calls"] == expected_calls
                 native = rows[name][0]
                 if name != "demo" or (r["optimal"] and native["optimal"]):
                     assert r["optimal"] and native["optimal"], name

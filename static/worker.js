@@ -4,18 +4,22 @@ import stdLibURL from '../runtime/stdlib.js'
 let python,cp
 async function init(){
   const py=await loadPyodide({indexURL:new URL('../runtime/',self.location.href).href,stdLibURL})
-  await Promise.all(['rules.py','solver.py','cards.json'].map(async name=>{
-    const response=await fetch('../'+name)
+  await Promise.all(['rules.py','solver.py','trade.py','card_lang.py','card_db.py','card_cp.py',
+    'star_bounds.py','cards.schema.json','cards.v2.json'].map(async name=>{
+    const response=await fetch('../'+name,{cache:'no-cache'})
     if(!response.ok)throw Error('Cannot load '+name)
-    py.FS.writeFile(name,await response.text())
+    py.FS.writeFile(name,new Uint8Array(await response.arrayBuffer()))
   }))
   py.runPython(`
 import json
+from card_db import DB_VERSION
 from solver import solve_shared, solve_browser
 from pyodide.ffi import JsException
 
 async def calculate(payload, threads):
     d = json.loads(payload)
+    if d.get("dbVersion", DB_VERSION) != DB_VERSION:
+        return json.dumps({"error": "页面与求解器卡库版本不一致，请刷新页面"})
     try:
         if threads:
             import cp_model_wasm

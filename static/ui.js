@@ -3,9 +3,19 @@ const names=['破招','格挡','会心','闪避'], keys=['box','budget','count',
 const scoreLabels={top3:'最高三项',min:'最低项',attack:'攻击',pressure:'抗压',traits:'特性'}
 const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
 const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。'}
-const key='xuhuan.v1', coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
+const key=()=> 'xuhuan.v2.'+data.dbVersion, coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
 const fresh=()=>({logic:0,will:0,sense:0,base:[0,0,0,0],attack:40,pressure:400,highest:''})
 let data,d,r,brush='O',editing=true,example=true,version=0,cache={}
+function savedGame(storage,version){
+  const current=storage.getItem('xuhuan.v2.'+version)
+  if(current!==null)return current
+  // 内置卡库第 2 版只改感知语义。仅有一个来源时沿用第 1 版输入，原存档保留。
+  if(version.startsWith('vcircle.base@2:')){
+    const prior=Object.keys(storage).filter(k=>k.startsWith('xuhuan.v2.vcircle.base@1:'))
+    if(prior.length===1)return storage.getItem(prior[0])
+  }
+  return storage.getItem('xuhuan.v1')
+}
 function restoreBudget(stored,defaultSeconds){
   // 旧版会自动保存默认的 4 秒。只迁移一次，之后用户可自行改回 4 秒。
   const seconds=stored.d.seconds
@@ -20,7 +30,7 @@ function restoreGrid(box,grid){
   return old[box]===grid?data.boxes[box].pve:grid
 }
 function save(){
-  try{localStorage.setItem(key,JSON.stringify({d,example,defaultSeconds:data.sample.seconds}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
+  try{localStorage.setItem(key(),JSON.stringify({d,example,defaultSeconds:data.sample.seconds}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
   catch{$('saved').textContent='浏览器未允许保存'}
 }
 function status(msg,bad=false){
@@ -34,7 +44,7 @@ function boxInfo(count,total){
     return box.note+'游刃有余（'+stars+'）在 1 号位对抗属性克制对手时，于对抗结束后使该属性 +25%。百炼成钢（'+team+'）在 2 号位首次登场后使全队驻场增伤 +15%。两项战斗效果不计分。'
   }
   if(!box.growth)return box.note
-  const g=box.growth,attr=g.attr==='logic'?'芯盒逻辑':'上阵总感知'
+  const g=box.growth,attr=g.attr==='logic'?'芯盒逻辑':'全队总感知'
   const state=count?count===box.units?'人数符合':'人数不符，未加星':'按实际上阵数结算'
   const stars=g.name+'按'+attr+'每满 '+g.step+' 点给'+g.kinds.join('、')+'卡各 +1★，每张最多 +5★。'
   const placement='恰好上阵 '+box.units+' 台时，'+box.note+'各 +'+box.stars+'★（'+state+'）。'
@@ -42,6 +52,18 @@ function boxInfo(count,total){
   if(d.box==='三角进攻')return stars+placement+'三位一体在上阵 3 台时使援助增伤 +20%。'
   const threshold=total==null?'满 100★':total>=100?'已达 100★':'还差 '+(100-total)+'★'
   return stars+placement+'锋芒毕露（'+threshold+'）按全部星数每星额外增加 3 抗压、0.1% 驻场增伤。'
+}
+function senseHint(result){
+  const all=d.people.length===1||d.people.length===d.count
+  const lineup=all?d.people:result?.people.map(a=>d.people[a.index])
+  const estimate=lineup?.reduce((n,a)=>n+a.sense,0)
+  const sense=d.teamSense??estimate
+  if(sense==null)return '未填全队值，求解时按上阵机体估算。'
+  const g=data.boxes[d.box].growth
+  const bonus=g?.attr==='sense'?' · '+g.name+' +'+Math.min(5,Math.floor(sense/g.step))+'★':''
+  if(d.teamSense==null)return '上阵估算 '+sense+bonus+'。有未上阵队员时请补全队值。'
+  if(sense<estimate)return '全队值小于上阵合计 '+estimate+'，请核对感知。'
+  return '全队 '+sense+(estimate==null?'':' · 上阵 '+estimate)+bonus
 }
 function changed(clear=true){
   version++;r=null;editing=true
@@ -52,6 +74,7 @@ function changed(clear=true){
   const active=Object.entries(scoreLabels).filter(([k])=>d.minScores[k]>0)
   $('limitSummary').textContent=active.length?active.map(([k,label])=>label+' ≥ '+d.minScores[k]).join(' · '):'（可选）'
   $('boxRule').textContent=boxInfo(d.count)
+  $('senseHint').textContent=senseHint()
   $('presets').hidden=!data.boxes[d.box].pve
   $('pvp').hidden=!data.boxes[d.box].pvp
   $('logic').textContent=d.people.length===1||d.count===d.people.length?d.people.reduce((n,a)=>n+a.logic,0):'求解后显示'
@@ -69,8 +92,10 @@ function updateCount(){
 }
 function form(){
   d.people.forEach(a=>{a.attack??=40;a.pressure??=400;a.highest??=''})
+  ShopUI.load()
   updateCount()
   for(const id of keys)$(id).value=d[id]
+  $('teamSense').value=d.teamSense??''
   d.minScores??={}
   for(const input of $('limitFields').querySelectorAll('input'))input.value=d.minScores[input.name]??''
   d.scoringVersion=2
@@ -108,19 +133,34 @@ function form(){
   stock();changed()
 }
 function levelCodes(name){
-  return Array.from({length:9},(_,i)=>i?name+'@'+(i+1):name)
+  return data.levels?.get(name)||[]
+}
+function previewCard(code){
+  $('choose').value=data.variants[code].name
+  showCard(code)
+  $('cardPreview').open=true
+}
+function bindRequired(input,name){
+  input.checked=d.required.includes(name)
+  input.onchange=()=>{
+    d.required=input.checked?[...d.required,name]:d.required.filter(k=>k!==name)
+    stock();changed()
+  }
 }
 function stock(){
+  ShopUI.offers()
   $('stock').replaceChildren()
   $('qty').textContent=Object.values(d.stock).reduce((a,b)=>a+b[0],0)+' 张'
   showCard()
   for(const [code,[n,cap]] of Object.entries(d.stock)){
     const c=data.variants[code],k=c.name,el=document.createElement('div');el.className='item'
-    el.innerHTML='<div class="row"><b class="t'+names.indexOf(c.kind)+'">'+c.kind[0]+'</b><strong>'+k+'</strong><button>−</button><span>'+n+'</span><button>＋</button></div>'+
-      '<div class="row"><select class="level" aria-label="调整一张'+k+'的等级"></select><label>上限 <input type="number" min="1" max="99" value="'+cap+'"></label>'+
+    el.innerHTML='<div class="row"><b class="t'+names.indexOf(c.kind)+'">'+c.kind[0]+'</b><strong></strong><button>−</button><span>'+n+'</span><button>＋</button></div>'+
+      '<div class="row"><select class="level" ></select><label>上限 <input type="number" min="1" max="99" value="'+cap+'"></label>'+
       (c.trait?'<label><input type="checkbox"> 必激活</label>':'')+'</div>'
-    el.querySelector('strong').onclick=()=>{$('choose').value=k;showCard(code);$('cardInfo').parentElement.open=true}
+    el.querySelector('strong').textContent=k
+    el.querySelector('strong').onclick=()=>previewCard(code)
     const level=el.querySelector('select')
+    level.setAttribute('aria-label','调整一张'+k+'的等级')
     for(const next of levelCodes(k)){
       const v=data.variants[next]
       level.add(new Option('Lv.'+v.level,next))
@@ -128,7 +168,7 @@ function stock(){
     level.value=code
     function removeOne(){
       if(!--d.stock[code][0])delete d.stock[code]
-      if(!Object.keys(d.stock).some(key=>data.variants[key].name===k))d.required=d.required.filter(x=>x!==k)
+      ShopUI.pruneRequired()
       stock();changed()
     }
     level.onchange=()=>{
@@ -151,10 +191,7 @@ function stock(){
       if($('choose').value===k)$('cap').value=num.value
       changed()
     }
-    if(req){
-      req.checked=d.required.includes(k)
-      req.onchange=()=>{d.required=req.checked?[...d.required,k]:d.required.filter(x=>x!==k);stock();changed()}
-    }
+    if(req)bindRequired(req,k)
     $('stock').append(el)
   }
 }
@@ -162,8 +199,26 @@ function buffText(name,value){
   return name+' +'+value+(name==='协同'||name==='积极'?' 点':'%')
 }
 function showCard(code){
-  const k=$('choose').value,c=data.variants[code]||data.cards[k]
-  $('previewLevel').value=c.level
+  const k=$('choose').value
+  if(!Object.hasOwn(data.cards,k)){
+    $('cardPreview').hidden=true
+    $('add').disabled=$('cap').disabled=true
+    $('cap').value=''
+    return
+  }
+  $('cardPreview').hidden=false
+  $('add').disabled=false
+  const c=data.variants[code]||data.cards[k]
+  const picker=$('previewLevel')
+  if(data.levels&&picker.dataset.card!==k){
+    picker.dataset.card=k
+    picker.replaceChildren()
+    for(const key of levelCodes(k)){
+      const n=data.variants[key].level
+      picker.add(new Option('Lv.'+n,n))
+    }
+  }
+  picker.value=c.level
   $('cardInfo').textContent='Lv.'+c.level+' · '+Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')+'。'+c.rule
   $('logicLabel').hidden=!c.trait
   const logic=Math.max(0,Math.trunc(Number($('previewLogic').value)))
@@ -231,7 +286,8 @@ function draw(){
       b.innerHTML='<b>0'+(mech.index+1)+'</b><span>机体　3★</span>'
     }else if(a){
       b.className+=' card t'+names.indexOf(data.cards[a.name].kind)
-      b.innerHTML='<strong>'+a.name+'</strong><b>'+a.star+'★</b>'
+      b.innerHTML='<strong></strong><b>'+a.star+'★</b>'
+      b.querySelector('strong').textContent=a.name
       b.onclick=()=>detail(p)
     }else b.textContent=state==='X'?'×':active.has(p)?'':edge?'+':'·'
     if(show&&r.unlock.includes(p))b.classList.add('new')
@@ -243,10 +299,15 @@ function draw(){
 function rememberResult(mode,result){
   if(mode!=='star')cache[mode]=result
   const prev=cache.star
-  // 全盘最多解锁 36 格，同星优先少解锁。
+  // 同星优先少解锁，再比较买入开销和卖出卡牌的品质。
   const rank=a=>37*a.total-a.unlock.length
+  const cost=a=>a.trade?.cost??0
+  const sold=a=>Object.entries(a.trade?.sell??{}).reduce((n,[code,qty])=>n+qty*(data.variants[code].cap-15)/5,0)
   if(prev&&rank(prev)>rank(result))return cache[mode]
-  if(prev&&rank(prev)===rank(result)&&(mode!=='star'||prev.optimal))return cache[mode]
+  if(prev&&rank(prev)===rank(result)){
+    const diff=cost(prev)-cost(result)||sold(prev)-sold(result)
+    if(diff<0||diff===0&&(mode!=='star'||prev.optimal))return cache[mode]
+  }
   // 其他目标的最优性和综合分不适用于总星。
   cache.star=mode==='star'?result:{...result,parts:null,optimal:false,reused:true}
   return cache[mode]
@@ -260,15 +321,19 @@ function solveInput(){
     unlock:best.unlock
   }}
 }
+function escapeHtml(text){
+  return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+}
 function report(){
   editing=false;draw()
+  $('senseHint').textContent=senseHint(r)
   $('boxRule').textContent=boxInfo(r.people.length,r.total)
   const v=r.values[d.mode],b=r.bonus
   $('logic').textContent=r.logic
   status(r.reused?'沿用其他目标找到的高星摆法，点击计算可继续搜索总星。':
     (r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v)+
     (window.solveInBrowser?(r.timing?.calls?'  ·  CP-SAT '+r.timing.workers+' 线程':r.optimal?'  ·  达到上界':'  ·  启发式试摆'):''))
-  const lines=['<section>']
+  const lines=[ShopUI.report(r.trade),'<section>']
   if(r.parts){
     lines.push('<h2>综合评分 <span>'+v.toFixed(2)+' / 100</span></h2><div class="scores">')
     for(const [k,label] of Object.entries(scoreLabels)){
@@ -282,10 +347,10 @@ function report(){
   lines.push('<div class="stats">'+names.map((t,i)=>'<div class="t'+i+'">'+t+'<b>'+r.best[i]+'</b></div>').join('')+'</div>')
   for(const a of r.people)lines.push('<p><b class="unitTitle">机体 '+(a.index+1)+' · '+coord(a.pos)+'</b>　预计攻击 '+a.attack.toFixed(1)+'　抗压 '+a.pressure.toFixed(1)+'<br>'+a.values.join(' / ')+'　'+(d.people[a.index].highest?d.people[a.index].highest+'最高 ✓':'')+'</p>')
   const unique=[...new Set(r.traits)]
-  lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(unique.join('、')||'无')+'</p><details><summary>查看加成与计分说明</summary>')
+  lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(escapeHtml(unique.join('、'))||'无')+'</p><details><summary>查看加成与计分说明</summary>')
   if(data.boxes[d.box].attackPerStar)lines.push('<p>'+d.box+'　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+
     (b.damage?'　驻场增伤 +'+b.damage+'%':'')+(b.assist?'　援助增伤 +'+b.assist+'%':'')+'</p>')
-  for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>buffText(k,v)).join('　')+'</p>')
+  for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>escapeHtml(buffText(k,v))).join('　')+'</p>')
   if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
   lines.push('</details></section>')
   $('report').innerHTML=lines.join('')
@@ -297,6 +362,11 @@ function report(){
   $('detail').textContent=''
 }
 async function run(){
+  if(!ShopUI.valid())return
+  if(!$('teamSense').reportValidity()){
+    status('全队总感知请填 0 到 29997 的整数，或留空按上阵机体估算。',true)
+    return
+  }
   if(d.mode==='mix'){
     const invalid=$('limitFields').querySelector('input:invalid')
     if(invalid){
@@ -310,7 +380,7 @@ async function run(){
   $('solve').disabled=true;$('solve').textContent='正在计算…'
   status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
-    const input=solveInput()
+    const input={...solveInput(),dbVersion:data.dbVersion}
     let result
     if(window.solveInBrowser){
       result=await window.solveInBrowser(input,threads=>{
@@ -334,11 +404,15 @@ async function init(){
   const response=await fetch(window.solveInBrowser?'data.json':'/data',{cache:'no-cache'})
   if(!response.ok)throw Error('Data request failed: '+response.status)
   data=await response.json()
-  if(!data.boxes||!data.variants?.['钢铁意志@9']||!data.weights){
+  if(!data.boxes||!data.dbVersion||!data.variants||!data.weights||!data.prices||!data.sellPrice){
     status(window.solveInBrowser?'页面数据版本过旧，请强制刷新。':'本机服务版本过旧，请关闭原服务窗口，再双击 start.cmd。',true)
     return
   }
 
+  data.levels=new Map(Object.keys(data.cards).map(name=>[name,[]]))
+  for(const [code,c] of Object.entries(data.variants))data.levels.get(c.name).push(code)
+  for(const codes of data.levels.values())codes.sort((a,b)=>data.variants[a].level-data.variants[b].level)
+  ShopUI.init()
   const w=data.weights
   for(const [k,label] of Object.entries(scoreLabels)){
     const field=document.createElement('label')
@@ -370,23 +444,29 @@ async function init(){
     changed()
     status('已套用'+d.box+(pattern?'底纹':$(id).textContent+'盘面')+'。请核对剩余解锁次数。')
   }
-  for(const t of names)for(const [k,c] of Object.entries(data.cards))if(c.kind===t)$('choose').add(new Option(t+' · '+k,k))
-  $('choose').onchange=()=>showCard()
-  for(let i=1;i<=9;i++)$('previewLevel').add(new Option('Lv.'+i,i))
+  CardPicker.bind($('choose'),data.cards,()=>showCard())
   $('previewLevel').onchange=$('previewLogic').oninput=()=>{
-    showCard(levelCodes($('choose').value)[Number($('previewLevel').value)-1])
+    showCard(levelCodes($('choose').value).find(key=>data.variants[key].level===Number($('previewLevel').value)))
   }
   $('add').onclick=()=>{
     const k=$('choose').value
+    if(!Object.hasOwn(data.cards,k))return
     const existing=levelCodes(k).find(key=>d.stock[key])
-    if(!d.stock[k])d.stock[k]=[0,existing?d.stock[existing][1]:Number($('cap').value)]
-    d.stock[k][0]=Math.min(32,d.stock[k][0]+1);stock();changed()
+    const code=levelCodes(k)[0]
+    if(!Object.hasOwn(d.stock,code))d.stock[code]=[0,existing?d.stock[existing][1]:Number($('cap').value)]
+    d.stock[code][0]=Math.min(32,d.stock[code][0]+1);stock();changed()
   }
   $('addUnit').onclick=()=>{d.people.push(fresh());form()}
   for(const [code,text] of Object.entries(tools)){
     const b=document.createElement('button');b.textContent=text
     b.onclick=()=>{brush=code;for(const el of $('tools').children)el.classList.toggle('selected',el===b)}
     $('tools').append(b);if(code===brush)b.click()
+  }
+  $('teamSense').oninput=()=>{
+    const input=$('teamSense')
+    if(input.value===''||!input.validity.valid)delete d.teamSense
+    else d.teamSense=input.valueAsNumber
+    changed()
   }
   for(const id of keys)$(id).oninput=()=>{
     d[id]=['box','mode'].includes(id)?$(id).value:Number($(id).value)
@@ -405,10 +485,18 @@ async function init(){
   }
   $('solve').onclick=run
   $('demo').onclick=()=>{if(confirm('用演示配置替换当前对局？')){d=structuredClone(data.sample);example=true;form()}}
-  $('reset').onclick=()=>{if(confirm('清空机体数据和库存，保留芯盒与解锁状态？')){d.people=[fresh()];d.stock={};d.count=1;d.required=[];example=false;form()}}
+  $('reset').onclick=()=>{
+    if(!confirm('清空机体、持卡和商店，重置 PT 与卖卡设置，保留芯盒和解锁状态？'))return
+    d.people=[fresh()];d.stock={};d.count=1;d.required=[];delete d.teamSense
+    d.shop={};d.pt=0;d.allowSell=false;delete d.prices
+    $('shopChoose').value='';$('choose').value=''
+    example=false;form()
+  }
   try{
-    const stored=JSON.parse(localStorage.getItem(key))
-    if(stored?.d){
+    const stored=JSON.parse(savedGame(localStorage,data.dbVersion))
+    if(stored?.d&&Object.keys(stored.d.stock).every(k=>Object.hasOwn(data.variants,k))
+         &&Object.keys(stored.d.shop??{}).every(k=>Object.hasOwn(data.variants,k))
+         &&stored.d.required.every(k=>data.cards[k]?.trait)){
       d=stored.d
       d.grid=restoreGrid(d.box,d.grid)
       d.seconds=restoreBudget(stored,data.sample.seconds)

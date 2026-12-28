@@ -1,7 +1,7 @@
 """仅在本机运行，局面保存在浏览器。"""
 
+import argparse
 import logging
-import sys
 import threading
 import time
 import webbrowser
@@ -11,6 +11,8 @@ from urllib.request import urlopen
 from flask import Flask, jsonify, request, send_file
 from rules import BOXES, CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
 from solver import solve
+from card_db import CARD_PATH, DB_VERSION
+from trade import PRICES, SELL_PRICE
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 65536
@@ -26,7 +28,8 @@ def index():
 @app.get("/data")
 def data():
     return jsonify(
-        boxes=BOXES,
+        dbVersion=DB_VERSION,
+        boxes=BOXES, prices=PRICES, sellPrice=SELL_PRICE,
         cards=CARDS,
         variants=VARIANTS,
         weights=WEIGHTS,
@@ -49,7 +52,10 @@ def optimize():
     if not lock.acquire(blocking=False):
         return jsonify(error="上次搜索仍在进行，请稍候"), 409
     try:
-        return jsonify(solve(request.get_json()))
+        payload = request.get_json()
+        if isinstance(payload, dict) and payload.get("dbVersion", DB_VERSION) != DB_VERSION:
+            return jsonify(error="卡库已更新，请刷新页面后重新计算"), 409
+        return jsonify(solve(payload))
     except (ValueError, KeyError, TypeError, IndexError) as exc:
         msg = (
             str(exc)
@@ -68,7 +74,11 @@ if __name__ == "__main__":
     from werkzeug.serving import is_running_from_reloader, run_simple
 
     logging.basicConfig(level=logging.INFO)
-    url = "http://127.0.0.1:5186/"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=5187)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    url = f"http://127.0.0.1:{args.port}/"
 
     def page_ready():
         try:
@@ -86,13 +96,13 @@ if __name__ == "__main__":
                 return
         logging.warning("启动较慢，请稍后手动打开 %s", url)
 
-    if "--no-browser" not in sys.argv and not is_running_from_reloader():
+    if not args.no_browser and not is_running_from_reloader():
         if page_ready():
             webbrowser.open(url)
-            sys.exit(0)
+            raise SystemExit(0)
         threading.Thread(target=open_when_ready, daemon=True).start()
     # 静态文件会即时更新，服务也要同步重载 Python 规则和卡牌数据。
     run_simple(
-        "127.0.0.1", 5186, app, threaded=True, use_reloader=True,
-        extra_files=[str(Path(__file__).with_name("cards.json"))],
+        "127.0.0.1", args.port, app, threaded=True, use_reloader=True,
+        extra_files=[str(CARD_PATH)],
     )
