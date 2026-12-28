@@ -44,6 +44,7 @@ def upper_stars(d):
     size = d["count"] or len(team)
     logic, will, sense = [max(a[k] for a in team) for k in ("logic", "will", "sense")]
     total = sum(sorted((a["sense"] for a in team), reverse=True)[:size])
+    team_logic = sum(sorted((a["logic"] for a in team), reverse=True)[:size])
     qty = {t: sum(n for k, (n, _) in stock.items() if VARIANTS[k]["kind"] == t) for t in TYPES}
     cards = min(32, sum(qty.values()))
     ceiling = 3 * size
@@ -75,6 +76,10 @@ def upper_stars(d):
             "会心一击": 3 + 3 * (will >= 300),
             "奖池叠加": 2 * min(4, same - 1),
             "正面压制": 3 * min(6, same) + same * (same > 1),
+            "同社情": (3 + team_logic // 650) * min(6, same),
+            "放手一搏": 3 + 3 * (will >= 300),
+            "先手必胜": 3 + 2 * (logic // 400) + 2 * min(5, same - 1),
+            "绝对专注": 4 * min(6, same) + team_logic // 600,
             "心眼": 4 * (same > 1) + 2 * (will >= 100),
             "提前待机": 4 + logic // 300,
             "年功序列": same + cards * ((total >= 600) + (total >= 1500)),
@@ -440,11 +445,16 @@ def solve(d, fixed=None):
             hint(v, p in extra0)
 
     team_sense = sum(a["sense"] * used[i] for i, a in enumerate(people))
+    team_logic = sum(a["logic"] * used[i] for i, a in enumerate(people))
 
-    def quotient(step):
-        v = m.new_int_var(0, 100, "")
-        m.add_division_equality(v, team_sense, step)
-        return v
+    quotients = {}
+
+    def quotient(step, attr="sense"):
+        if (attr, step) not in quotients:
+            v = m.new_int_var(0, sum(a[attr] for a in people) // step, "")
+            m.add_division_equality(v, team_logic if attr == "logic" else team_sense, step)
+            quotients[attr, step] = v
+        return quotients[attr, step]
 
     income = defaultdict(list)
     active = defaultdict(list)
@@ -537,6 +547,17 @@ def solve(d, fixed=None):
                 case "正面压制":
                     spread([p] + ROW[p], 3, t)
                     spread(cells, atleast(count(ROW[p], t)), t)
+                case "同社情":
+                    spread([p] + COL[p], 3 + quotient(650, "logic"), t)
+                case "放手一搏":
+                    val += 3 * (1 - atleast(count(N4[p], "格挡"))) + 3 * threshold("will", 300)
+                case "先手必胜":
+                    val += 3 + 2 * highest("logic", 400)
+                    spread(ROW[p], 2, t)
+                case "绝对专注":
+                    other_types = count(COL[p]) - count(COL[p], t)
+                    spread([p] + COL[p], 4 * (1 - atleast(other_types)))
+                    val += quotient(600, "logic")
                 case "心眼":
                     val += 4 * atleast(count(COL[p], t)) + 2 * threshold("will", 100)
                 case "提前待机":

@@ -220,6 +220,7 @@ def score(d, units, placed, extra):
     box = d["box"]
     preset = BOXES[box]
     sense = sum(a["sense"] for a in team.values())
+    logic = sum(a["logic"] for a in team.values())
     adjacent = {p: [i for i, q in units.items() if BLOCK[q].intersection(N4[p])] for p in placed}
     sources = {p: {} for p in placed}
     kind = {p: VARIANTS[k]["kind"] for p, k in placed.items()}
@@ -281,6 +282,18 @@ def score(d, units, placed, extra):
                 give(3, [p] + others)
                 if others:
                     give(1, matching(placed, "会心"))
+            case "同社情":
+                give(3 + logic // 650, [p] + matching(COL[p], "格挡"))
+            case "放手一搏":
+                give(3 * (not matching(N4[p], "格挡")) + 3 * (w >= 300))
+            case "先手必胜":
+                give(3 + 2 * (l // 400))
+                give(2, matching(ROW[p], "会心"))
+            case "绝对专注":
+                column = matching(COL[p])
+                if all(kind[q] == "会心" for q in column):
+                    give(4, [p] + column)
+                give(logic // 600)
             case "心眼":
                 give(4 * bool(matching(COL[p], "会心")) + 2 * (w >= 100))
             case "提前待机":
@@ -407,7 +420,7 @@ def score(d, units, placed, extra):
         unlock=unlock,
         best=best,
         metrics=metrics,
-        logic=sum(a["logic"] for a in team.values()),
+        logic=logic,
         bonus=bonus,
         values=values,
         traits=traits,

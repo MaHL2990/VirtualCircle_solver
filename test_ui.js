@@ -3,11 +3,29 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
 const cards=require('./cards.json')
+const fields={choose:{},cap:{},cardInfo:{}}
 // 暂停初始化的数据请求，单独检查界面逻辑。
-const {traitText,rememberResult,solveInput,cache}=runInNewContext(readFileSync('static/ui.js','utf8')+`
-d={mode:'star'}
-;({traitText,rememberResult,solveInput,cache})`,{
-  window:{},fetch:()=>new Promise(()=>{})
+const {traitText,rememberResult,solveInput,cache,showCard}=runInNewContext(readFileSync('static/ui.js','utf8')+`
+d={mode:'star',stock:{}}
+data={cards,variants:{}}
+;({traitText,rememberResult,solveInput,cache,showCard})`,{
+  window:{},fetch:()=>new Promise(()=>{}),cards,document:{getElementById:id=>fields[id]}
+})
+
+test('新卡按截图品质设置上限，特性数值标为截图样本',()=>{
+  for(const [name,cap,normal,win] of [
+    ['同社情',25,'6.4%','25.6%'],
+    ['放手一搏',20,'+2%','+8%'],
+    ['先手必胜',25,'每次最多 0.30 点（累计上限 0.24 点）','每次最多 0.60 点（累计上限 0.64 点）'],
+    ['绝对专注',25,'+2%（最多提升 12%）','+7%（最多提升 42%）']
+  ]){
+    fields.choose.value=name
+    showCard()
+    assert.equal(fields.cap.value,cap)
+    const c=cards[name]
+    assert.equal(traitText({name,...c},300),
+      c.trait.effect+'（截图样本，随芯盒逻辑提升） · 常态 '+normal+' · '+c.kind+'胜出 '+win)
+  }
 })
 
 test('切换目标和重算保留本局最高星，不沿用综合评分的最优标记',()=>{

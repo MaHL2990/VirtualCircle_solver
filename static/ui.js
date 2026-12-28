@@ -123,7 +123,10 @@ function showCard(code){
   const k=$('choose').value,c=data.variants[code]||data.cards[k]
   $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>k+' +'+v/10+'%').join('，')+'。'+c.rule
   $('cap').disabled=!!d.stock[k]
-  $('cap').value=d.stock[k]?.[1]??({限流:25,掌控节奏:25,正面压制:25,摸头闪避:20,自在极意:20,奖池叠加:20}[k]||15)
+  $('cap').value=d.stock[k]?.[1]??({
+    限流:25,掌控节奏:25,正面压制:25,同社情:25,先手必胜:25,绝对专注:25,
+    摸头闪避:20,自在极意:20,奖池叠加:20,放手一搏:20
+  }[k]||15)
 }
 function traitText(c,logic){
   const t=c.trait
@@ -135,7 +138,7 @@ function traitText(c,logic){
     const format=v=>reduction?'−'+v+'%':t.normal?.endsWith('%')?v+'%':'+'+v
     return t.effect+'（芯盒逻辑 '+logic+'） · 常态 '+format(values[0])+' · '+c.kind+'胜出 '+format(values[1])
   }
-  const note=c.name==='正面压制'?'（截图样本，随芯盒逻辑提升）':
+  const note=t.sample?'（截图样本，随芯盒逻辑提升）':
     t.logic==='浮动'?'（随芯盒逻辑变化）':t.logic!=null?'（样本逻辑 '+t.logic+'）':''
   return t.effect+note+' · 常态 '+t.normal+' · '+c.kind+'胜出 '+t.win
 }

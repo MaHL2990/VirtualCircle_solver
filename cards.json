@@ -326,6 +326,43 @@
       {"when": "固定", "stars": 3, "target": "同行会心卡（含自身）"},
       {"when": "同行另有会心卡", "stars": 1, "target": "全盘会心卡"}
     ],
-    "trait": {"specialOnly": true, "effect": "触发会心后降低对手全队闪避值", "normal": "−1.2%（最多降低 6%）", "win": "−4.8%（最多降低 24%）", "logic": "浮动"}
+    "trait": {"specialOnly": true, "effect": "触发会心后降低对手全队闪避值", "normal": "−1.2%（最多降低 6%）", "win": "−4.8%（最多降低 24%）", "logic": "浮动", "sample": true}
+  },
+  "同社情": {
+    "kind": "格挡",
+    "bonuses": {"1": {"抗压": 3.8, "攻击": 2.1, "治疗效果": 5.7}},
+    "placement": [
+      {"when": "固定", "stars": 3, "target": "同列格挡卡（含自身）"},
+      {"when": "芯盒逻辑每满 650", "stars": 1, "target": "同列格挡卡（含自身）"}
+    ],
+    "trait": {"specialOnly": true, "effect": "每回合开始时回复同接", "normal": "6.4%", "win": "25.6%", "logic": "浮动", "sample": true}
+  },
+  "放手一搏": {
+    "kind": "破招",
+    "bonuses": {"1": {"攻击": 2.8, "抗压": 2.9}},
+    "placement": [
+      {"when": "无邻接格挡卡", "stars": 3},
+      {"when": "邻接意志 ≥ 300", "stars": 3}
+    ],
+    "trait": {"specialOnly": true, "effect": "全队破招值", "normal": "+2%", "win": "+8%", "logic": "浮动", "sample": true}
+  },
+  "先手必胜": {
+    "kind": "会心",
+    "bonuses": {"1": {"攻击": 2.8, "抗压": 2.9, "连携加成": 1.8}},
+    "placement": [
+      {"when": "固定", "stars": 3},
+      {"when": "固定", "stars": 2, "target": "同行其他会心卡"},
+      {"when": "邻接最高逻辑每满 400", "stars": 2}
+    ],
+    "trait": {"specialOnly": true, "effect": "使对手破防后回复行动值", "normal": "每次最多 0.30 点（累计上限 0.24 点）", "win": "每次最多 0.60 点（累计上限 0.64 点）", "logic": "浮动", "sample": true}
+  },
+  "绝对专注": {
+    "kind": "会心",
+    "bonuses": {"1": {"攻击": 2.8, "抗压": 2.9, "抗压穿透": 1.0}},
+    "placement": [
+      {"when": "同列心得卡均为会心卡", "stars": 4, "target": "同列会心卡（含自身）"},
+      {"when": "芯盒逻辑每满 600", "stars": 1}
+    ],
+    "trait": {"specialOnly": true, "effect": "每次触发招式时提升会心值", "normal": "+2%（最多提升 12%）", "win": "+7%（最多提升 42%）", "logic": "浮动", "sample": true}
   }
 }

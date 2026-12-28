@@ -152,7 +152,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["total"], 9 + 16 + 3)
 
     def test_observation(self):
-        self.assertEqual(len(CARDS), 40)
+        self.assertEqual(len(CARDS), 44)
         total = sum(OBSERVED.values()) + 3
         self.assertEqual(total, 52)
         self.assertEqual(
@@ -262,6 +262,72 @@ class TestOptimizer(unittest.TestCase):
             d["people"][1]["sense"] = sense
             r = solve(d, ({0: 0, 1: 3}, layout, []))
             self.assertEqual([r["cards"][p]["star"] for p in layout], [3 + bonus, 1 + bonus, 1, 3, 1])
+
+    def test_tongsheqing(self):
+        layout = {2: "同社情", 14: "钢铁意志", 20: "会心一击", 35: "钢铁意志"}
+        d = game(range(36), {k: [2, 25] for k in layout.values()}, count=2, mode="star")
+        d["people"] = [dict(d["people"][0], logic=v) for v in (350, 299, 9999)]
+        # 未上阵的高逻辑机体不计入芯盒逻辑。同列异类卡不阻断，也不加星。
+        for logic, bonus in [(299, 3), (300, 4), (950, 5)]:
+            d["people"][1]["logic"] = logic
+            r = solve(d, ({0: 0, 1: 3}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], [1 + bonus, 1 + bonus, 1, 1])
+            self.assertEqual(r["people"][0]["buffs"], {"抗压": 3.8, "攻击": 2.1, "治疗效果": 5.7})
+
+    def test_fangshou_yibo(self):
+        name = "放手一搏"
+        d = game(range(36), {name: [1, 20], "钢铁意志": [1, 15], "意志轰炸": [1, 15]}, mode="star")
+        # D2 是斜角，D1 才会阻断。两项条件相互独立。
+        for will, shield, stars in [(299, 9, 4), (300, 9, 7), (299, 3, 1), (300, 3, 4)]:
+            d["people"][0]["will"] = will
+            layout = {2: name, 8: "意志轰炸", shield: "钢铁意志"}
+            r = solve(d, ({0: 0}, layout, []))
+            self.assertEqual(r["cards"][2]["star"], stars)
+        self.assertEqual(r["people"][0]["buffs"], {"攻击": 5.6, "抗压": 2.9})
+
+    def test_xianshou_bisheng(self):
+        name = "先手必胜"
+        layout = {2: name, 0: "会心一击", 5: "钢铁意志", 35: "会心一击"}
+        d = game(range(36), {k: [2, 25] for k in layout.values()}, count=2, mode="star")
+        d["people"] = [dict(d["people"][0], logic=v) for v in (399, 399, 9999)]
+        # C1 同时邻接 C2 和 D1 两台机体，只取最高逻辑。同行其他会心卡单独加星。
+        for logic, stars in [(399, 4), (400, 6), (799, 6), (800, 8)]:
+            d["people"][1]["logic"] = logic
+            r = solve(d, ({0: 7, 1: 3}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], [stars, 3, 3, 1])
+            self.assertEqual(r["people"][0]["buffs"], {"攻击": 2.8, "抗压": 2.9, "连携加成": 1.8})
+
+    def test_juedui_zhuanzhu(self):
+        name = "绝对专注"
+        d = game(range(36), {name: [2, 25], "会心一击": [1, 20], "钢铁意志": [1, 15]},
+                 count=2, mode="star")
+        d["people"] = [dict(d["people"][0], logic=v) for v in (300, 299, 9999)]
+        for logic, others, stars in [
+            (299, {}, [5]),
+            (300, {14: "会心一击"}, [6, 5]),
+            (900, {14: "会心一击", 32: "钢铁意志"}, [3, 1, 1]),
+            (900, {14: name, 35: "钢铁意志"}, [11, 11, 1]),
+        ]:
+            d["people"][1]["logic"] = logic
+            layout = {2: name, **others}
+            r = solve(d, ({0: 0, 1: 3}, layout, []))
+            self.assertEqual([r["cards"][p]["star"] for p in layout], stars)
+            self.assertEqual(r["people"][0]["buffs"], {"攻击": 2.8, "抗压": 2.9, "抗压穿透": 1.0})
+
+    def test_special_only_cards(self):
+        # 唯一可放卡的特殊格 F1 远离机体，两个版本都应能满足必激活。
+        for name, stars in [("同社情", 6), ("放手一搏", 4), ("先手必胜", 4), ("绝对专注", 7)]:
+            d = game([], {name: [1, 20]}, grid="OOXXXT" + "OOXXXX" + "X" * 24,
+                     required=[name], mode="star", seconds=1)
+            d["people"][0]["logic"] = 1300
+            for calculate in (solve, solve_browser):
+                with self.subTest(name=name, calculate=calculate.__name__):
+                    r = calculate(d)
+                    self.assertEqual(r["cards"][5]["star"], stars)
+                    self.assertEqual(r["traits"], [name])
+                    self.assertLessEqual(r["total"], upper_stars(d))
+            d.update(required=[], grid="OOOXXX" + "OOXXXX" + "X" * 24)
+            self.assertEqual(solve(d, ({0: 0}, {2: name}, []))["traits"], [])
 
     def test_zhengmian_yazhi(self):
         name = "正面压制"
