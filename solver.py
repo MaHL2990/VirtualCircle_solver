@@ -245,7 +245,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
         if attempt % 2:
             names.sort(key=lambda k: not VARIANTS[k]["trait"])
         if required:
-            # 每种必激活卡先留一张，优先给必须贴机体的卡分配相邻特殊格。
+            # 每种必激活卡先留一张，分配到特殊格。
             special = [p for p in cells if d["grid"][p] in "TS"]
             if len(special) < len(required):
                 continue
@@ -254,7 +254,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 name = VARIANTS[code]["name"]
                 if name in required:
                     chosen.setdefault(name, code)
-            first = sorted(chosen.values(), key=lambda k: bool(VARIANTS[k]["trait"].get("specialOnly")))
+            first = list(chosen.values())
             reserved = special[:len(first)]
             for code in first:
                 names.remove(code)
@@ -490,8 +490,8 @@ def solve(d, fixed=None):
         if grid[p] in "TS":
             for code, b in x[p].items():
                 card = VARIANTS[code]
-                if trait := card["trait"]:
-                    active[card["name"]].append(b if trait.get("specialOnly") else gate(b, near))
+                if card["trait"]:
+                    active[card["name"]].append(b)
         if box == "聚光灯++":
             income[p].append(sum(a["will"] // 200 * adj[p, i] for i, a in enumerate(people)))
         elif box == "三角进攻":

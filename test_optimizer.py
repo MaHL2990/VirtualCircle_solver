@@ -3,7 +3,7 @@ from copy import deepcopy
 from itertools import permutations
 from random import Random
 
-from rules import BOXES, WEIGHTS, rating, CARDS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
+from rules import BOXES, WEIGHTS, rating, CARDS, VARIANTS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
 from solver import seed, solve, solve_browser, upper_stars
 from app import app
 
@@ -171,7 +171,13 @@ class TestOptimizer(unittest.TestCase):
         self.assertRaises(ValueError, order, d, [3])
         self.assertEqual(order(d, [3, 2]), [2, 3])
         d["grid"] = "OOLSXX" + "OOLXXX" + "X" * 24
+        d["budget"] = 1
         self.assertRaises(ValueError, solve, d)
+        d["budget"] = 2
+        r = solve(d)
+        self.assertEqual(r["unlock"], [2, 3])
+        self.assertEqual(r["cards"][3]["near"], [])
+        self.assertEqual(r["traits"], ["摸头闪避"])
         d["budget"] = 3
         r = solve(d)
         self.assertEqual(r["traits"], ["摸头闪避"])
@@ -243,12 +249,28 @@ class TestOptimizer(unittest.TestCase):
         d["people"][0]["sense"] = 9999
         r = solve(d, ({0: 0}, {35: name}, []))
         self.assertEqual(r["cards"][35]["star"], 4)
-        self.assertEqual(r["traits"], [])
+        self.assertEqual(r["traits"], [name])
+        self.assertEqual(r["people"][0]["buffs"], {})
+        self.assertEqual(r["best"][3], 0)
         r = solve(d, ({0: 0}, {2: name}, []))
         self.assertEqual((r["cards"][2]["star"], r["cards"][2]["lost"]), (25, 18))
         self.assertEqual(r["traits"], [name])
         self.assertEqual(r["people"][0]["buffs"], {"抗压": 3.8, "攻击": 2.1, "连携加成": 1.8})
         self.assertEqual(r["best"][3], 28)
+
+    def test_taokouzi_wang_unlock_remote_special(self):
+        name = "讨口子王"
+        # C1 是贴机体的普通格，只有解锁远处的 F1 才能满足必激活。
+        d = game([], {name + "@2": [1, 25]}, grid="OOOXOS" + "OOXXXX" + "X" * 24,
+                 required=[name], budget=1, mode="mix", seconds=1)
+        for calculate in (solve, solve_browser):
+            with self.subTest(calculate=calculate.__name__):
+                r = calculate(d)
+                self.assertEqual(r["unlock"], [5])
+                self.assertEqual(r["cards"][5]["near"], [])
+                self.assertTrue(r["cards"][5]["active"])
+                self.assertEqual(r["cards"][5]["star"], 5)
+                self.assertEqual(r["parts"]["traits"], 15)
 
     def test_taokouzi_wang_highest_and_copies(self):
         name = "讨口子王"
@@ -407,10 +429,26 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(len(r["unlock"]), 2)
         self.assertLessEqual(r["total"], upper_stars(d))
 
+    def test_trait_activation_all_variants(self):
+        for code, card in VARIANTS.items():
+            d = game(range(36), {code: [1, 25]})
+            has_trait = bool(card["trait"])
+            self.assertEqual("放在特殊格上即可激活特性" in card["rule"], has_trait)
+            for p, adjacent in [(2, True), (35, False)]:
+                for tile in "OT":
+                    with self.subTest(code=code, pos=p, tile=tile):
+                        d["grid"] = "O" * p + tile + "O" * (35 - p)
+                        r = score(d, {0: 0}, {p: code}, [])
+                        active = has_trait and tile == "T"
+                        self.assertEqual(r["cards"][p]["active"], active)
+                        self.assertEqual(r["traits"], [card["name"]] if active else [])
+                        self.assertEqual(bool(r["people"][0]["buffs"]), adjacent)
+                        self.assertEqual(sum(r["best"]), r["total"] if adjacent else 0)
+
     def test_special_only_cards(self):
         # 唯一可放卡的特殊格 F1 远离机体，两个版本都应能满足必激活。
         for name, stars in [("同社情", 6), ("放手一搏", 4), ("先手必胜", 4), ("绝对专注", 7),
-                            ("战歌起", 6), ("高能时刻", 1), ("小巧思", 3)]:
+                            ("战歌起", 6), ("高能时刻", 1), ("小巧思", 3), ("讨口子王", 4)]:
             d = game([], {name: [1, 20]}, grid="OOXXXT" + "OOXXXX" + "X" * 24,
                      required=[name], mode="star", seconds=1)
             d["people"][0]["logic"] = 1300
@@ -469,7 +507,7 @@ class TestOptimizer(unittest.TestCase):
         layout = {14: name, **dict.fromkeys([8, 13, 15, 20], "会心一击")}
         r = solve(d, ({0: 28}, layout, []))
         self.assertEqual([r["cards"][p]["star"] for p in layout], [9, 1, 1, 1, 1])
-        self.assertEqual(r["traits"], [])
+        self.assertEqual(r["traits"], [name])
         d = game([0, 1, 2, 6, 7, 8], {name: [2, 20]}, mode="star", seconds=1)
         self.assertEqual(upper_stars(d), 9)
         for calculate in (solve, solve_browser):
@@ -490,7 +528,7 @@ class TestOptimizer(unittest.TestCase):
         # 远离机体时仍按上阵总感知加星，同时相邻两台也只触发一次同行加星。
         r = solve(d, ({0: 18, 1: 21}, layout, []))
         self.assertEqual([r["cards"][p]["star"] for p in layout], [5, 5, 1, 1])
-        self.assertEqual(r["traits"], [])
+        self.assertEqual(r["traits"], [name])
         d["stock"] = {name: [1, 25]}
         # 选感知最高的两台（1100 + 1600）验证星数上界。
         r = solve(d, ({1: 0, 2: 3}, {2: name}, []))
@@ -654,9 +692,9 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(r["best"], [302, 395, 131, 264])
         self.assertEqual(r["total"], 87)
         self.assertEqual(
-            r["metrics"], dict(top3=961, min=131, attack=221560, pressure=3097600, traits=4)
+            r["metrics"], dict(top3=961, min=131, attack=221560, pressure=3097600, traits=5)
         )
-        self.assertEqual(len(r["traits"]), 6)
+        self.assertCountEqual(r["traits"], ["全面戒备", "全面戒备", "痛击弱点", "限流", "摸头闪避", "全防住了", "摸头闪避"])
 
     def test_party_averages(self):
         d = game(range(36), {}, count=2, box="聚光灯++")

@@ -29,7 +29,7 @@ def variants():
         placement = "；".join(
             f"{p['when']}，{p.get('target', '自身')} +{p['stars']}★" for p in src["placement"]
         )
-        if src["trait"] and src["trait"].get("specialOnly"):
+        if src["trait"]:
             placement += "；放在特殊格上即可激活特性"
         for level in (1, 2, 3):
             buffs = {}
@@ -371,8 +371,7 @@ def score(d, units, placed, extra):
         name = card["name"]
         raw = sum(sources[p].values())
         star = min(raw, d["stock"][code][1])
-        trait = card["trait"]
-        active = bool(d["grid"][p] in "TS" and trait and (adjacent[p] or trait.get("specialOnly")))
+        active = bool(card["trait"] and d["grid"][p] in "TS")
         if active:
             traits.append(name)
         cards[p] = dict(
