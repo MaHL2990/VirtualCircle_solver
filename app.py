@@ -3,6 +3,7 @@
 import logging
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 from urllib.request import urlopen
@@ -68,15 +69,28 @@ if __name__ == "__main__":
 
     logging.basicConfig(level=logging.INFO)
     url = "http://127.0.0.1:5186/"
-    if "--no-browser" not in sys.argv and not is_running_from_reloader():
+
+    def page_ready():
         try:
             with urlopen(url, timeout=1) as page:
-                if "心得卡配装".encode() in page.read(1024):
-                    webbrowser.open(url)
-                    sys.exit(0)
+                return "心得卡配装".encode() in page.read(1024)
         except OSError:
-            pass
-        threading.Timer(0.5, webbrowser.open, args=(url,)).start()
+            return False
+
+    def open_when_ready():
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            time.sleep(0.2)
+            if page_ready():
+                webbrowser.open(url)
+                return
+        logging.warning("启动较慢，请稍后手动打开 %s", url)
+
+    if "--no-browser" not in sys.argv and not is_running_from_reloader():
+        if page_ready():
+            webbrowser.open(url)
+            sys.exit(0)
+        threading.Thread(target=open_when_ready, daemon=True).start()
     # 静态文件会即时更新，服务也要同步重载 Python 规则和卡牌数据。
     run_simple(
         "127.0.0.1", 5186, app, threaded=True, use_reloader=True,

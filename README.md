@@ -18,11 +18,14 @@
 
 ## 启动本机版
 
-Windows 用户请先安装 [uv](https://docs.astral.sh/uv/)。
+首次使用请先安装 [uv](https://docs.astral.sh/uv/)，再按系统选择启动脚本。
 
-双击项目里的 `start.cmd`，用浏览器打开 [本机配装页](http://127.0.0.1:5186/)。服务只监听本机，关掉启动窗口即可停止。若已在运行，重复启动会打开同一地址。首次启动会创建 Python 3.13 虚拟环境并联网安装依赖。
+- **macOS** 在访达中双击 `start.command`。
+- **Windows** 双击 `start.cmd`。
 
-从旧版升级时请先关闭旧服务，再双击 `start.cmd`。新版服务会在 Python 规则或 `cards.json` 更新后自动重载，刷新页面即可读取新数据。也可以在项目目录运行以下命令。
+首次启动会创建 Python 3.13 虚拟环境并联网安装依赖。服务就绪后，默认浏览器会自动打开 [本机配装页](http://127.0.0.1:5186/)。服务只监听本机，重复双击会打开同一地址。使用期间请保留运行服务的终端窗口，在该窗口按 Ctrl + C 即可停止服务。
+
+从旧版升级时请先关闭旧服务，再双击对应的启动脚本。新版服务会在 Python 规则或 `cards.json` 更新后自动重载，刷新页面即可读取新数据。也可以在项目目录运行以下命令。
 
 ```sh
 uv run --no-project --python 3.13 --with-requirements requirements.txt python app.py
