@@ -16,6 +16,7 @@ from rules import (
     ROW,
     COL,
     TYPES,
+    lineup_count,
     open_cells,
     order,
     score,
@@ -41,7 +42,7 @@ def trim(d, result):
 def upper_stars(d):
     """把每张卡能向全盘提供的星分别取最大值，忽略互斥的位置条件，得到保守上界。"""
     team, stock = d["people"], d["stock"]
-    size = d["count"] or len(team)
+    size = lineup_count(d) or len(team)
     logic, will, sense = [max(a[k] for a in team) for k in ("logic", "will", "sense")]
     total = sum(sorted((a["sense"] for a in team), reverse=True)[:size])
     team_logic = sum(sorted((a["logic"] for a in team), reverse=True)[:size])
@@ -51,9 +52,12 @@ def upper_stars(d):
     ceiling = 3 * size
     ring_loss = 0
     preset = BOXES[d["box"]]
-    if d["box"] == "聚光灯++":
-        ceiling += min(8, cards) * sum(sorted((a["will"] // 200 for a in team), reverse=True)[:size])
-    elif d["box"] == "村好剑":
+    growth = preset.get("growth")
+    if growth:
+        value = team_logic if growth["attr"] == "logic" else total
+        targets = sum(qty[t] for t in growth["kinds"])
+        ceiling += min(cards, targets) * min(5, value // growth["step"])
+    if d["box"] in ("聚光灯++", "村好剑"):
         ceiling += min(cards, 8 * size) * (will // 200)
     elif "units" in preset and (d["count"] or 1) <= preset["units"] <= size:
         # 自动上阵时也要覆盖只上两台触发区域骑士的情况。
@@ -203,6 +207,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
 
     pool = [k for k, (n, _) in d["stock"].items() for _ in range(n)]
     required = set(d["required"])
+    count = lineup_count(d)
     for attempt in range(54 if thorough else 35):
         if deadline is not None and time.perf_counter() >= deadline:
             break
@@ -229,7 +234,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 pos = rng.choice(options)
             avail.add(pos)
             extra.append(pos)
-        n = d["count"] or attempt % len(d["people"]) + 1
+        n = count or attempt % len(d["people"]) + 1
         units = {}
         for i in rng.sample(range(len(d["people"])), n):
             valid = [p for p, b in BLOCK.items() if b <= avail]
@@ -434,7 +439,8 @@ async def solve_shared(d, cp_model, workers, fixed=None):
     used = [new() for i in ids]
     for i in ids:
         m.add(sum(unit[i].values()) == used[i])
-    m.add(sum(used) == d["count"] if d["count"] else sum(used) >= 1)
+    required_count = lineup_count(d)
+    m.add(sum(used) == required_count if required_count else sum(used) >= 1)
     x = {p: {k: new() for k in stock} for p in cells}
     has, typ, adj = {}, {}, {}
     for p in cells:
@@ -492,6 +498,10 @@ async def solve_shared(d, cp_model, workers, fixed=None):
     active = defaultdict(list)
     box = d["box"]
     preset = BOXES[box]
+    growth = preset.get("growth")
+    if growth:
+        growth_stars = m.new_int_var(0, 5, "")
+        m.add_min_equality(growth_stars, [5, quotient(growth["step"], growth["attr"])])
     if "units" in preset:
         enabled = new()
         m.add(sum(used) == preset["units"]).only_enforce_if(enabled)
@@ -552,6 +562,8 @@ async def solve_shared(d, cp_model, workers, fixed=None):
                             income[q].append(gate(atleast(sum(targets)), effect))
 
             val = VARIANTS[code]["level"]
+            if growth and t in growth["kinds"]:
+                val += growth_stars
             match name:
                 case "暴言":
                     val += 2 + 2 * count(N4[p])
@@ -682,8 +694,8 @@ async def solve_shared(d, cp_model, workers, fixed=None):
     if d["mode"] != "star" or any(a.get("highest") for a in people):
         # 每种策略只取一名角色，同一张卡在四项最高值合计中至多贡献一次。
         max_hits = min(
-            8 * (d["count"] or len(people)),
-            len(cells) - 4 * (d["count"] or 1),
+            8 * (required_count or len(people)),
+            len(cells) - 4 * (required_count or 1),
             sum(
                 min(8, sum(n for k, (n, _) in stock.items() if VARIANTS[k]["kind"] == t)) for t in TYPES
             ),
@@ -734,9 +746,9 @@ async def solve_shared(d, cp_model, workers, fixed=None):
         options["traits"] = sum(atleast(sum(v)) for v in active.values())
         count_units = m.new_int_var(1, len(people), "")
         m.add(count_units == sum(used))
-        flat = 0
-        if d["box"] == "聚光灯++":
-            flat = total + gate(~atleast(count_units, 2), total)
+        flat = total * preset.get("attackPerStar", 0)
+        # 锋芒毕露达到门槛后按全部星数增加抗压。
+        extra_pressure = 3 * gate(atleast(total, 100), total) if box == "合锋破阵" else 0
         stats = {"attack": [], "pressure": []}
         for i, a in enumerate(people):
             atk = a.get("attack", 40)
@@ -747,10 +759,10 @@ async def solve_shared(d, cp_model, workers, fixed=None):
                 for label, key, base in (("攻击", "attack", atk), ("抗压", "pressure", hp)):
                     bonus = sum(VARIANTS[k]["bonuses"].get(label, 0) * v for k, v in x[p].items())
                     stats[key].append(base * gate(adj[p, i], bonus))
-        for key, scale in (("attack", 1), ("pressure", 15)):
+        for key, bonus in (("attack", flat), ("pressure", 15 * flat + extra_pressure)):
             mean = m.new_int_var(0, 30000000, "")
             m.add_division_equality(mean, sum(stats[key]), count_units)
-            options[key] = mean + flat * scale * 1000
+            options[key] = mean + bonus * 1000
 
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = workers

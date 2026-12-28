@@ -35,7 +35,11 @@ class TestOptimizer(unittest.TestCase):
                 self.assertEqual(len(grid), 36)
                 self.assertLessEqual(set(grid), set("OTLS"))
                 opened = {p for p, v in enumerate(grid) if v in "OT"}
-                self.assertEqual(len(opened), 10 if mode == "pvp" else 6 if name == "村好剑" else 4)
+                initial = {"村好剑": 6, "聚光灯++": 8}.get(name, 4)
+                self.assertEqual(len(opened), 10 if mode == "pvp" else initial)
+                if name == "合锋破阵" and mode == "pve":
+                    self.assertEqual(opened, {7, 8, 13, 14})
+                    self.assertEqual(grid[13], "T")
                 self.assertTrue(any(b <= opened for b in BLOCK.values()))
                 special = {p for p, v in enumerate(grid) if v in "ST"}
                 self.assertEqual(len(special), 8 if name == "村好剑" else 12)
@@ -52,8 +56,8 @@ class TestOptimizer(unittest.TestCase):
             ("三角进攻", 2, [3, 3, 3, 1]),
             ("合锋破阵", 3, [8, 8, 3, 1]),
             ("合锋破阵", 2, [3, 3, 3, 1]),
-            ("区域骑士", 2, [7, 3, 3, 5]),
-            ("区域骑士", 3, [3, 3, 3, 1]),
+            ("区域骑士", 2, [10, 6, 6, 8]),
+            ("区域骑士", 3, [8, 8, 8, 6]),
             # 机体意志均为 400，夹在两台之间也只取一次最高值。
             ("村好剑", 3, [5, 5, 5, 1]),
         ]:
@@ -73,6 +77,81 @@ class TestOptimizer(unittest.TestCase):
         d["people"] *= 3
         for calculate in (solve, solve_browser):
             self.assertEqual(calculate(d)["total"], 22)
+
+    def test_team_attributes(self):
+        # C1 同时邻接两台且邻接角落机体，后三张卡均不邻接任何机体。
+        layout = {2: "洞察要害", 30: "逻辑走位", 31: "意志轰炸", 32: "钢铁意志"}
+        for box, label, attr, step, targets, placement in [
+            ("三角进攻", "三段论", "logic", 240, {2, 30}, 10),
+            ("合锋破阵", "破阵推演", "sense", 300, {2, 31}, 5),
+        ]:
+            d = game(range(36), {k: [1, 30] for k in layout.values()}, box=box, count=0)
+            d["people"] = [dict(d["people"][0], logic=0, sense=0) for _ in range(3)]
+            for value, gain in [(step-1, 0), (step, 1), (5*step-1, 4), (5*step, 5), (6*step, 5)]:
+                d["people"][0][attr] = value - 1
+                d["people"][1][attr] = 1
+                d["people"][2][attr] = 9999
+                r = solve(d, ({0: 0, 1: 3}, layout, []))
+                for p in layout:
+                    self.assertEqual(r["cards"][p]["sources"].get(label, 0), gain if p in targets else 0)
+                self.assertNotIn(box, r["cards"][2]["sources"])
+                self.assertNotIn("assist", r["bonus"])
+            r = solve(d, ({0: 0, 1: 3, 2: 15}, layout, []))
+            self.assertEqual(r["cards"][2]["star"], 3 + 5 + placement)
+            self.assertEqual(r["cards"][2]["sources"][box], placement)
+            self.assertEqual(r["bonus"].get("assist", 0), 20 if box == "三角进攻" else 0)
+            self.assertLessEqual(r["total"], upper_stars(d))
+
+    def test_breakthrough(self):
+        # 四张战歌起各封顶 24 星，加机体共 99 星。远端补卡跨过 100 星门槛。
+        d = game(range(36), {"战歌起": [4, 24], "钢铁意志": [1, 15], "钢铁意志@2": [1, 15]},
+                 box="合锋破阵")
+        d["people"][0]["pressure"] = 0
+        for card, total, pressure, damage in [(None, 99, 1485, 0), ("钢铁意志", 100, 1800, 10),
+                                              ("钢铁意志@2", 101, 1818, 10.1)]:
+            layout = dict.fromkeys([2, 8, 14, 20], "战歌起")
+            if card:
+                layout[35] = card
+            r = solve(d, ({0: 0}, layout, []))
+            self.assertEqual(r["total"], total)
+            self.assertEqual(r["bonus"]["attack"], total)
+            self.assertEqual(r["bonus"]["damage"], damage)
+            self.assertEqual(r["metrics"]["pressure"], 1000 * pressure)
+
+    def test_spotlight(self):
+        grid = BOXES["聚光灯++"]["pve"]
+        self.assertEqual([p for p, v in enumerate(grid) if v in "OT"], [12, 13, 14, 15, 18, 19, 20, 21])
+        self.assertEqual([p for p, v in enumerate(grid) if v == "T"], [13, 18, 19])
+        d = game([], {"钢铁意志": [1, 15]}, grid=grid, box="聚光灯++", mode="star", count=0, seconds=1)
+        d["people"] = [dict(d["people"][0], will=w) for w in (0, 200, 400)]
+        for calculate in (solve, solve_browser):
+            r = calculate(d)
+            self.assertEqual([a["index"] for a in r["people"]], [2])
+            self.assertEqual(r["total"], 8)
+            with self.assertRaisesRegex(ValueError, "仅可上阵"):
+                calculate(dict(d, count=2))
+        with self.assertRaisesRegex(ValueError, "机体数量"):
+            score(d, {0: 12, 1: 14}, {}, [])
+        with self.assertRaisesRegex(ValueError, "没有合法摆法"):
+            solve(d, ({0: 12, 1: 14}, {}, []))
+
+    def test_knight(self):
+        # 第一台覆盖两个特殊格，第二台未覆盖。最后一台只作候选。
+        layout = {24: "钢铁意志", 25: "意志轰炸", 26: "洞察要害", 27: "逻辑走位"}
+        d = game([], {k: [1, 30] for k in layout.values()}, grid="TT"+"O"*22+"T"*4+"O"*8,
+                 box="区域骑士", count=2)
+        d["people"] = [dict(d["people"][0], sense=s) for s in (0, 100, 9999)]
+        for sense, bonus in [(299, 0), (300, 1), (1499, 4), (1500, 5), (1800, 5)]:
+            d["people"][0]["sense"] = sense - 100
+            r = solve(d, ({0: 0, 1: 3}, layout, []))
+            for p in layout:
+                self.assertEqual(r["cards"][p]["sources"].get("骑士直觉", 0), bonus if p < 26 else 0)
+                self.assertEqual(r["cards"][p]["sources"]["区域骑士"], 4)
+            self.assertEqual(r["people"][0]["buffs"]["区域联动驻场增伤"], 20)
+            self.assertNotIn("区域联动驻场增伤", r["people"][1]["buffs"])
+            self.assertEqual(r["metrics"]["attack"], (40 + r["total"]) * 1000)
+            self.assertEqual(r["metrics"]["pressure"], (400 + 15 * r["total"]) * 1000)
+            self.assertLessEqual(r["total"], upper_stars(d))
 
     def test_sword(self):
         from rules import LABEL, open_cells
@@ -133,7 +212,8 @@ class TestOptimizer(unittest.TestCase):
             space = set(range(36)).difference(*(BLOCK[p] for p in units.values()))
             names = rng.choices(list(CARDS), k=rng.randint(1, min(8 if n == 1 else 24, len(space))))
             layout = dict(zip(rng.sample(sorted(space), len(names)), names))
-            d = game(range(36), {k: [names.count(k), 99] for k in names}, count=n, box="聚光灯++")
+            box = "聚光灯++" if n == 1 else ("区域骑士", "村好剑", "三角进攻", "合锋破阵")[turn % 4]
+            d = game(range(36), {k: [names.count(k), 99] for k in names}, count=n, box=box)
             d["people"] = [
                 dict(
                     logic=rng.randrange(1000),
@@ -146,10 +226,10 @@ class TestOptimizer(unittest.TestCase):
             self.assertLessEqual(score(d, units, layout, [])["total"], upper_stars(d))
 
     def test_three(self):
-        d = game(range(36), {"贴贴": [1, 25], "年功序列": [1, 20]}, count=3, box="聚光灯++")
+        d = game(range(36), {"贴贴": [1, 25], "年功序列": [1, 20]}, count=3, box="村好剑")
         d["people"] *= 3
         r = solve(d, ({0: 0, 1: 3, 2: 12}, {2: "贴贴", 35: "年功序列"}, []))
-        self.assertEqual(r["total"], 9 + 16 + 3)
+        self.assertEqual(r["total"], 9 + 14 + 3)
 
     def test_observation(self):
         self.assertEqual(len(CARDS), 50)
@@ -158,9 +238,9 @@ class TestOptimizer(unittest.TestCase):
         self.assertEqual(
             box_bonus("聚光灯++", total, 1), dict(attack=104, pressure=1560, live=1620, damage=5.2)
         )
-        self.assertEqual(
-            box_bonus("聚光灯++", 50, 2), dict(attack=50, pressure=750, live=1500, damage=0)
-        )
+        for box in ("村好剑", "区域骑士"):
+            self.assertEqual(box_bonus(box, 50, 2), dict(attack=50, pressure=750, live=1500, damage=0))
+            self.assertEqual(box_bonus(box, 51, 1), dict(attack=51, pressure=765, live=1560, damage=0))
 
     def test_unlock(self):
         d = game([0, 1, 6, 7], {"摸头闪避": [1, 20]}, budget=2, required=["摸头闪避"])
@@ -197,13 +277,13 @@ class TestOptimizer(unittest.TestCase):
         self.assertRaises(ValueError, score, d, {0: 0}, {2: "鲸落", 3: "鲸落", 4: "鲸落"}, [])
 
     def test_team(self):
-        d = game(range(36), {"贴贴": [1, 25], "年功序列": [1, 20]}, count=0, box="聚光灯++")
+        d = game(range(36), {"贴贴": [1, 25], "年功序列": [1, 20]}, count=0, box="村好剑")
         d["people"] *= 3
         r = solve(d, ({0: 0, 2: 3}, {2: "贴贴", 35: "年功序列"}, []))
-        self.assertEqual(r["cards"][2]["star"], 1 + 8 + 1 + 4 + 1)
+        self.assertEqual(r["cards"][2]["star"], 1 + 8 + 1 + 2 + 1)
         self.assertEqual(r["cards"][35]["star"], 2)
-        self.assertEqual(r["total"], 23)
-        self.assertEqual(r["best"][3], 23)
+        self.assertEqual(r["total"], 21)
+        self.assertEqual(r["best"][3], 21)
         self.assertEqual(r["bonus"]["damage"], 0)
 
     def test_all_rules(self):
@@ -729,7 +809,7 @@ class TestOptimizer(unittest.TestCase):
         d = game(
             [],
             {k: [list(layout.values()).count(k), 15] for k in cards.values()},
-            grid="LLSLLL" + "LLSSLL" + "OTOOSS" + "TTOOSL" + "LLSSLL" + "LLLSLL",
+            grid=BOXES["聚光灯++"]["pve"],
             budget=10,
             box="聚光灯++",
         )
@@ -743,7 +823,7 @@ class TestOptimizer(unittest.TestCase):
         self.assertCountEqual(r["traits"], ["全面戒备", "全面戒备", "痛击弱点", "限流", "摸头闪避", "全防住了", "摸头闪避"])
 
     def test_party_averages(self):
-        d = game(range(36), {}, count=2, box="聚光灯++")
+        d = game(range(36), {}, count=2, box="村好剑")
         d["people"].append(dict(logic=150, sense=0, will=0, base=[1, 2, 3, 4], attack=60, pressure=800))
         r = solve(d, ({0: 0, 1: 3}, {}, []))
         self.assertEqual(r["logic"], 450)

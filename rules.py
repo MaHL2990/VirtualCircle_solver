@@ -75,27 +75,35 @@ def rating(metrics, reference):
 # 社区版型来源见 README。逐行记录，O/T 为开放普通/特殊，L/S 为锁定普通/特殊，X 禁用。
 BOXES = {
     "聚光灯++": dict(
-        pve="LLSLLL" "LLSSLL" "LSOOSS" "SSOOSL" "LLSSLL" "LLLSLL",
-        note="相邻机体每满 200 意志给卡 +1★。单机体额外获得攻防和驻场增伤。",
+        pve="LLSLLL" "LLSSLL" "OTOOSS" "TTOOSL" "LLSSLL" "LLLSLL",
+        fixedCount=1, attackPerStar=2,
+        note="仅上阵 1 台，从候选机体中择优。机体每满 200 意志给相邻卡 +1★，另有攻防和驻场增伤。",
     ),
     "村好剑": dict(
         pve="LLSLLL" "LLLSLL" "TOOOSL" "LSOOLS" "LLSLLL" "LLLSLL",
+        attackPerStar=1,
         note="初心共鸣按相邻机体的最高意志计算，每满 200 点给这张卡 +1★。",
     ),
     "三角进攻": dict(
         pve="LSLLSL" "LLSSLL" "LSOOSL" "LSOOSL" "SLLLLS" "LSLLSL",
         pvp="LSLLSL" "LOTSLL" "LTOOSL" "LSOOTL" "SLLOOS" "LSLLSL",
-        units=3, stars=10, note="同时相邻至少 2 台机体的卡",
+        units=3, stars=10, attackPerStar=1,
+        growth=dict(name="三段论", attr="logic", step=240, kinds=["会心", "闪避"]),
+        note="同时相邻至少 2 台机体的卡",
     ),
     "合锋破阵": dict(
-        pve="LLSSLL" "LLLSLL" "SSOOSL" "LSOOSS" "LLSLLL" "LLSSLL",
+        pve="LLSSLL" "LOOSLL" "STOLSL" "LSLLSS" "LLSLLL" "LLSSLL",
         pvp="LLSSLL" "LOOSLL" "STOOSL" "LSOOTS" "LLSOOL" "LLSSLL",
-        units=3, stars=5, note="相邻角落机体的卡",
+        units=3, stars=5, attackPerStar=1,
+        growth=dict(name="破阵推演", attr="sense", step=300, kinds=["破招", "会心"]),
+        note="相邻角落机体的卡",
     ),
     "区域骑士": dict(
         pve="LLLLSL" "LSLSLL" "SLLLLS" "LSSOTL" "SLLOOS" "LLSSLL",
         pvp="LLLLSL" "LSLSLL" "SLOOLS" "LSTOTL" "SLLOOT" "LLSSOO",
-        units=2, stars=4, note="特殊格上的卡",
+        units=2, stars=4, attackPerStar=1,
+        growth=dict(name="骑士直觉", attr="sense", step=300, kinds=["破招", "格挡"]),
+        note="特殊格上的心得卡",
     ),
     "通用": dict(note="保留当前盘面，不计算芯盒专属加成。"),
 }
@@ -128,20 +136,34 @@ OBSERVED = {"C2": 5, "D2": 5, "B3": 8, "B4": 4, "E3": 6, "E4": 10, "C5": 4, "D5"
 
 
 def box_bonus(box, total, n):
-    if box != "聚光灯++":
+    if box == "聚光灯++":
+        check(n == 1, "聚光灯++仅可上阵 1 台机体")
+    attack = total * BOXES[box].get("attackPerStar", 0)
+    if not attack:
         return dict(attack=0, pressure=0, live=0, damage=0)
-    factor = 2 if n == 1 else 1
-    return dict(
-        attack=total * factor,
-        pressure=15 * total * factor,
+    breakthrough = box == "合锋破阵" and total >= 100
+    bonus = dict(
+        attack=attack,
+        pressure=15 * attack + (3 * total if breakthrough else 0),
         live=30 * total + 30 * max(0, total - 50),
-        damage=total / 10 if n == 1 else 0,
+        damage=total / 10 if box == "聚光灯++" or breakthrough else 0,
     )
+    if box == "三角进攻" and n == 3:
+        bonus["assist"] = 20
+    return bonus
 
 
 def check(ok, msg="输入数据格式有误"):
     if not ok:
         raise ValueError(msg)
+
+
+def lineup_count(d):
+    """自动选择人数时也要遵守芯盒的上阵限制。"""
+    fixed = BOXES[d["box"]].get("fixedCount")
+    if fixed:
+        check(d["count"] in (0, fixed), f'{d["box"]}仅可上阵 {fixed} 台机体')
+    return fixed or d["count"]
 
 
 def validate(d):
@@ -167,6 +189,7 @@ def validate(d):
         )
     check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= 3)
     check(num(d["count"], len(d["people"])), "固定上阵数不能超过候选机体数")
+    lineup_count(d)
     for a in d["people"]:
         check(all(num(a[k]) for k in ("logic", "will", "sense")))
         check(
@@ -209,7 +232,7 @@ def score(d, units, placed, extra):
     """独立按实际摆放结算，用于复核求解结果。"""
     unlock = order(d, extra)
     available = open_cells(d) | set(unlock)
-    check(1 <= len(units) <= 3 and d["count"] in (0, len(units)), "机体数量不符")
+    check(1 <= len(units) <= 3 and lineup_count(d) in (0, len(units)), "机体数量不符")
     for i, p in units.items():
         check(0 <= i < len(d["people"]) and p in BLOCK and BLOCK[p] <= available, "机体位置无效")
         available -= BLOCK[p]
@@ -221,6 +244,10 @@ def score(d, units, placed, extra):
     preset = BOXES[box]
     sense = sum(a["sense"] for a in team.values())
     logic = sum(a["logic"] for a in team.values())
+    growth = preset.get("growth")
+    if growth:
+        value = logic if growth["attr"] == "logic" else sense
+        growth_stars = min(5, value // growth["step"])
     adjacent = {p: [i for i, q in units.items() if BLOCK[q].intersection(N4[p])] for p in placed}
     sources = {p: {} for p in placed}
     kind = {p: VARIANTS[k]["kind"] for p, k in placed.items()}
@@ -242,8 +269,10 @@ def score(d, units, placed, extra):
         same = matching(N4[p], kind[p])
         a, around = matching(N4[p]), matching(N8[p])
         give(card["level"], label="入盘")
+        if growth and kind[p] in growth["kinds"]:
+            give(growth_stars, label=growth["name"])
         if box == "聚光灯++":
-            give(sum(team[i]["will"] // 200 for i in near), label="星光引力")
+            give(w // 200, label="星光引力")
         elif box == "村好剑":
             give(w // 200, label="初心共鸣")
         elif len(team) == preset.get("units"):
@@ -400,6 +429,8 @@ def score(d, units, placed, extra):
         buffs = Counter()
         for q in hits:
             buffs.update(VARIANTS[placed[q]]["bonuses"])
+        if box == "区域骑士" and any(d["grid"][q] in "TS" for q in BLOCK[p]):
+            buffs["区域联动驻场增伤"] = 200
         # 百分比先作用于基础面板，再加芯盒固定值。保留千分之一点。
         panel = {}
         for field, label in (("attack", "攻击"), ("pressure", "抗压")):

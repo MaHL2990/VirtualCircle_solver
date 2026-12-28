@@ -11,6 +11,14 @@ function restoreBudget(stored,defaultSeconds){
   const seconds=stored.d.seconds
   return seconds==null||(!stored.defaultSeconds&&seconds===4)?defaultSeconds:seconds
 }
+function restoreGrid(box,grid){
+  // 仅替换和旧版初始盘面完全相同的存档，保留已有的开格和手动调整。
+  const old={
+    '聚光灯++':'LLSLLL'+'LLSSLL'+'LSOOSS'+'SSOOSL'+'LLSSLL'+'LLLSLL',
+    合锋破阵:'LLSSLL'+'LLLSLL'+'SSOOSL'+'LSOOSS'+'LLSLLL'+'LLSSLL'
+  }
+  return old[box]===grid?data.boxes[box].pve:grid
+}
 function save(){
   try{localStorage.setItem(key,JSON.stringify({d,example,defaultSeconds:data.sample.seconds}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
   catch{$('saved').textContent='浏览器未允许保存'}
@@ -23,11 +31,17 @@ function boxInfo(count,total){
   if(d.box==='村好剑'){
     const stars=total==null?'满 50★':total>=50?'已达 50★':'还差 '+(50-total)+'★'
     const team=count===1?'需至少 2 台，当前未满足':'至少 2 台'
-    return box.note+'游刃有余（'+stars+'）在对抗克制时，于对抗后提升对应属性。百炼成钢（'+team+'）在 2 号位登场后提升全队驻场增伤。两项战斗效果不计分。'
+    return box.note+'游刃有余（'+stars+'）在 1 号位对抗属性克制对手时，于对抗结束后使该属性 +25%。百炼成钢（'+team+'）在 2 号位首次登场后使全队驻场增伤 +15%。两项战斗效果不计分。'
   }
-  if(!box.units)return box.note
+  if(!box.growth)return box.note
+  const g=box.growth,attr=g.attr==='logic'?'芯盒逻辑':'上阵总感知'
   const state=count?count===box.units?'人数符合':'人数不符，未加星':'按实际上阵数结算'
-  return '上阵 '+box.units+' 台时，'+box.note+' +'+box.stars+'★。'+state+'。仅计社区记录的加星，其他专属效果待核。'
+  const stars=g.name+'按'+attr+'每满 '+g.step+' 点给'+g.kinds.join('、')+'卡各 +1★，每张最多 +5★。'
+  const placement='恰好上阵 '+box.units+' 台时，'+box.note+'各 +'+box.stars+'★（'+state+'）。'
+  if(d.box==='区域骑士')return stars+placement+'区域联动使占用特殊格的机体驻场增伤 +20%，每台只算一次。'
+  if(d.box==='三角进攻')return stars+placement+'三位一体在上阵 3 台时使援助增伤 +20%。'
+  const threshold=total==null?'满 100★':total>=100?'已达 100★':'还差 '+(100-total)+'★'
+  return stars+placement+'锋芒毕露（'+threshold+'）按全部星数每星额外增加 3 抗压、0.1% 驻场增伤。'
 }
 function changed(clear=true){
   version++;r=null;editing=true
@@ -44,9 +58,18 @@ function changed(clear=true){
   status(example?'演示对局。请核对持卡、机体属性和盘面。':'修改后点击计算。粉框可解锁，带 ✦ 的格子可激活特性。')
   draw();save()
 }
+function updateCount(){
+  const fixed=data.boxes[d.box].fixedCount
+  if(fixed)d.count=fixed
+  const select=$('count')
+  select.disabled=!!fixed
+  select.innerHTML=fixed?'<option value="'+fixed+'">'+fixed+' 台</option>':
+    '<option value="0">自动选择</option>'+d.people.map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 台</option>').join('')
+  select.value=d.count
+}
 function form(){
   d.people.forEach(a=>{a.attack??=40;a.pressure??=400;a.highest??=''})
-  $('count').innerHTML='<option value="0">自动选择</option>'+d.people.map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 台</option>').join('')
+  updateCount()
   for(const id of keys)$(id).value=d[id]
   d.minScores??={}
   for(const input of $('limitFields').querySelectorAll('input'))input.value=d.minScores[input.name]??''
@@ -241,7 +264,8 @@ function report(){
   for(const a of r.people)lines.push('<p><b class="unitTitle">机体 '+(a.index+1)+' · '+coord(a.pos)+'</b>　预计攻击 '+a.attack.toFixed(1)+'　抗压 '+a.pressure.toFixed(1)+'<br>'+a.values.join(' / ')+'　'+(d.people[a.index].highest?d.people[a.index].highest+'最高 ✓':'')+'</p>')
   const unique=[...new Set(r.traits)]
   lines.push('<p><b>特性 '+unique.length+' 种</b>　'+(unique.join('、')||'无')+'</p><details><summary>查看加成与计分说明</summary>')
-  if(d.box==='聚光灯++')lines.push('<p>聚光灯++　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+'　驻场增伤 +'+b.damage+'%</p>')
+  if(data.boxes[d.box].attackPerStar)lines.push('<p>'+d.box+'　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+
+    (b.damage?'　驻场增伤 +'+b.damage+'%':'')+(b.assist?'　援助增伤 +'+b.assist+'%':'')+'</p>')
   for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>buffText(k,v)).join('　')+'</p>')
   if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
   if(Object.values(r.cards).some(a=>data.variants[a.code].estimated))lines.push('<p>部分卡牌等级尚无实测面板，使用同类卡的估算比例。</p>')
@@ -344,6 +368,7 @@ async function init(){
   for(const id of keys)$(id).oninput=()=>{
     d[id]=['box','mode'].includes(id)?$(id).value:Number($(id).value)
     const initial=id==='box'&&data.boxes[d.box].pve
+    if(id==='box')updateCount()
     if(initial)d.grid=initial
     changed(id!=='mode'&&id!=='seconds')
     if(initial)status('已载入「'+d.box+'」联赛初始盘面。请核对剩余解锁次数。')
@@ -362,6 +387,7 @@ async function init(){
     const stored=JSON.parse(localStorage.getItem(key))
     if(stored?.d){
       d=stored.d
+      d.grid=restoreGrid(d.box,d.grid)
       d.seconds=restoreBudget(stored,data.sample.seconds)
       example=stored.example
     }

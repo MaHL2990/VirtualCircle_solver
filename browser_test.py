@@ -25,9 +25,11 @@ def cases():
     yield "path", game([], {"摸头闪避": [1, 20]}, required=["摸头闪避"],
                        grid="OOLSXX" + "OOLXXX" + "X" * 24, budget=3)
     team = game([0, 1, 2, 3, 4, 6, 7, 9, 10, 24, 25, 30, 31],
-                {"钢铁意志": [1, 15]}, count=3, box="三角进攻", mode="star")
+                {"洞察要害": [1, 25]}, count=3, box="三角进攻", mode="star")
     team["people"] *= 3
     yield "team", team
+    yield "breakthrough", game([0, 1, 6, 7, 2, 8, 14, 20, 35],
+                              {"战歌起": [4, 24], "钢铁意志": [1, 15]}, box="合锋破阵")
     floors = game([0, 1, 6, 7], {}, minScores={"attack": 7.51})
     person = floors["people"][0]
     floors["people"] = [dict(person, base=[100, 100, 100, 20]), dict(person, base=[50, 50, 50, 20], attack=80)]

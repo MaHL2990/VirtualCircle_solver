@@ -3,13 +3,58 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
 const cards=require('./cards.json')
-const fields={choose:{},cap:{},cardInfo:{}}
+const fields={choose:{},cap:{},cardInfo:{},count:{}}
 // 暂停初始化的数据请求，单独检查界面逻辑。
-const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget}=runInNewContext(readFileSync('static/ui.js','utf8')+`
+const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,d,data}=runInNewContext(readFileSync('static/ui.js','utf8')+`
 d={mode:'star',stock:{}}
 data={cards,variants:{}}
-;({traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget})`,{
+;({traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,d,data})`,{
   window:{},fetch:()=>new Promise(()=>{}),cards,document:{getElementById:id=>fields[id]}
+})
+
+test('聚光灯只允许上阵一台，保留候选，切换芯盒后恢复人数选项',()=>{
+  data.boxes={'聚光灯++':{fixedCount:1},村好剑:{note:''}}
+  Object.assign(d,{box:'聚光灯++',count:3,people:[{},{},{}]})
+  updateCount()
+  assert.equal(d.count,1)
+  assert.equal(d.people.length,3)
+  assert.equal(fields.count.disabled,true)
+  assert.doesNotMatch(fields.count.innerHTML,/自动选择|2 台|3 台/)
+  d.box='村好剑'
+  updateCount()
+  assert.equal(fields.count.disabled,false)
+  assert.match(fields.count.innerHTML,/自动选择.*2 台.*3 台/)
+  assert.match(boxInfo(1,49),/还差 1★.*25%.*当前未满足.*15%/)
+  assert.match(boxInfo(2,50),/已达 50★.*2 号位首次登场/)
+})
+
+test('按上阵人数和总星提示额外加成',()=>{
+  data.boxes={
+    区域骑士:{units:2,stars:4,note:'特殊格上的心得卡',growth:{name:'骑士直觉',attr:'sense',step:300,kinds:['破招','格挡']}},
+    三角进攻:{units:3,stars:10,note:'双邻接卡',growth:{name:'三段论',attr:'logic',step:240,kinds:['会心','闪避']}},
+    合锋破阵:{units:3,stars:5,note:'角落相邻卡',growth:{name:'破阵推演',attr:'sense',step:300,kinds:['破招','会心']}}
+  }
+  d.box='区域骑士'
+  assert.match(boxInfo(2),/各 \+4★（人数符合）/)
+  assert.match(boxInfo(3),/人数不符/)
+  d.box='三角进攻'
+  assert.match(boxInfo(3),/芯盒逻辑.*240.*会心、闪避.*10★.*援助增伤 \+20%/)
+  d.box='合锋破阵'
+  assert.match(boxInfo(2,99),/上阵总感知.*300.*破招、会心.*人数不符.*还差 1★/)
+  assert.match(boxInfo(3,100),/已达 100★.*3 抗压/)
+})
+
+test('只迁移聚光灯和合锋破阵的原始盘面，保留已开格对局',()=>{
+  data.boxes={'聚光灯++':{pve:'spotlight'},合锋破阵:{pve:'breakthrough'}}
+  for(const [box,old] of [
+    ['聚光灯++','LLSLLL'+'LLSSLL'+'LSOOSS'+'SSOOSL'+'LLSSLL'+'LLLSLL'],
+    ['合锋破阵','LLSSLL'+'LLLSLL'+'SSOOSL'+'LSOOSS'+'LLSLLL'+'LLSSLL']
+  ]){
+    assert.equal(restoreGrid(box,old),data.boxes[box].pve)
+    const edited=old.slice(0,8)+'O'+old.slice(9)
+    assert.equal(restoreGrid(box,edited),edited)
+    assert.equal(restoreGrid('通用',old),old)
+  }
 })
 
 test('搜索预算只迁移旧默认值，保留自定义时长和升级后重新选择的 4 秒',()=>{
