@@ -2,7 +2,7 @@
 
 **[下载维护版源码](https://github.com/MaHL2990/VCircle_optimizer/archive/refs/heads/main.zip)** · [维护记录](CHANGELOG.md) · [本机启动](#启动本机版) · [商店与 PT](#心得商店和-pt) · [卡库与规则](docs/card-rules/README.md)
 
-用一张芯盒截图导入持卡和商店，填入机体属性与可用 PT，计算推荐摆法、解锁顺序和买卖清单。也可以只录入持卡，直接计算配装。截图和对局在本机处理。
+用一张芯盒截图导入持卡和商店，填入机体属性与可用 PT，计算推荐摆法、解锁顺序和买卖清单。
 
 本仓库由 [MaHL2990](https://github.com/MaHL2990) 独立维护，派生自 [UtsumiEr1c3 / VCircle_optimizer](https://github.com/UtsumiEr1c3/VCircle_optimizer)。感谢原作者和贡献者提供配装求解、截图导入、浏览器运行环境，以及 58 种心得卡的 1～9 级数据和 5 种芯盒的 8 套初始盘面。原版可从 [上游网页](https://utsumier1c3.github.io/VCircle_optimizer/) 或 [上游源码](https://github.com/UtsumiEr1c3/VCircle_optimizer/archive/refs/heads/main.zip) 访问。体验本仓库的新增功能，请下载上方维护版源码。
 
