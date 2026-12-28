@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
 const cards=require('./cards.json')
-const fields={choose:{},cap:{},cardInfo:{},count:{}}
+const fields={choose:{},cap:{},cardInfo:{},count:{},previewLevel:{},previewLogic:{value:'0'},traitInfo:{},logicLabel:{}}
 // 暂停初始化的数据请求，单独检查界面逻辑。
 const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,d,data}=runInNewContext(readFileSync('static/ui.js','utf8')+`
 d={mode:'star',stock:{}}
@@ -64,51 +64,45 @@ test('搜索预算只迁移旧默认值，保留自定义时长和升级后重�
   assert.equal(restoreBudget({d:{seconds:4},defaultSeconds:15},15),4)
 })
 
-test('新卡按截图品质设置上限，特性数值标为截图样本',()=>{
+test('按卡表给出品质上限，区分点数、百分比和行动值',()=>{
   for(const [name,cap,normal,win] of [
     ['同社情',25,'6.4%','25.6%'],
     ['放手一搏',20,'+2%','+8%'],
-    ['先手必胜',25,'每次最多 0.30 点（累计上限 0.24 点）','每次最多 0.60 点（累计上限 0.64 点）'],
-    ['绝对专注',25,'+2%（最多提升 12%）','+7%（最多提升 42%）']
-  ]){
-    fields.choose.value=name
-    showCard()
-    assert.equal(fields.cap.value,cap)
-    const c=cards[name]
-    assert.equal(traitText({name,...c},300),
-      c.trait.effect+'（截图样本，随芯盒逻辑提升） · 常态 '+normal+' · '+c.kind+'胜出 '+win)
-  }
-})
-
-test('卡牌品质、逻辑 0 样本及固定点数单位',()=>{
-  for(const [name,cap,normal,win] of [
-    ['受击反馈',30,'0.10 点（累计上限 0.40 点）','0.20 点（累计上限 1.60 点）'],
+    ['先手必胜',25,'每次最多0.30点（累计上限0.24点）','每次最多0.60点（累计上限0.64点）'],
+    ['绝对专注',25,'+2%（上限12%）','+7%（上限42%）'],
+    ['受击反馈',30,'0.10点（累计上限0.40点）','0.20点（累计上限1.60点）'],
     ['热血组合技',30,'+16%','+60%'],
-    ['战歌起',30,'4%','17%'],
-    ['高能时刻',25,'6 点','27 点'],
-    ['小巧思',25,'0.08 点','0.32 点']
+    ['战歌起',30,'−4%','−17%'],
+    ['高能时刻',25,'+6点','+27点'],
+    ['小巧思',25,'−0.08点','−0.32点'],
+    ['讨口子王',25,'3%','15%'],
+    ['闪闪发光',30,'0.20点（累计上限0.40点）','0.53点（累计上限1.60点）']
   ]){
     fields.choose.value=name
     showCard()
     assert.equal(fields.cap.value,cap)
     const c=cards[name]
-    assert.equal(traitText({name,...c},650),
-      c.trait.effect+'（样本逻辑 0） · 常态 '+normal+' · '+c.kind+'胜出 '+win)
+    assert.ok(fields.traitInfo.textContent.endsWith('（芯盒逻辑 0） · 常态 '+normal+' · '+c.kind+'胜出 '+win))
   }
   assert.equal(buffText('协同',5),'协同 +5 点')
   assert.equal(buffText('积极',2),'积极 +2 点')
   assert.equal(buffText('攻击',2.8),'攻击 +2.8%')
 })
 
-test('讨口子王默认紫卡上限，区分首次闪避的两档连携回复',()=>{
-  const name='讨口子王'
-  fields.choose.value=name
-  showCard()
-  assert.equal(fields.cap.value,25)
-  assert.equal(traitText({name,...cards[name]},500),
-    '每回合首次触发闪避后，2、3 号位各回复连携值（随芯盒逻辑变化） · 常态 3%–7% · 闪避胜出 15%–30%')
+test('每种特性都能渲染两档数值，逻辑超出表格后取末值',()=>{
+  let dynamic=0
+  for(const c of Object.values(cards)){
+    if(!c.trait)continue
+    for(const logic of [0,1,49,50,235,1199,1200,2800,2999,3000]){
+      const text=traitText(c,logic)
+      assert.doesNotMatch(text,/NaN|undefined|[{}]/)
+      assert.match(text,/常态 .*\d.*胜出 .*\d/)
+    }
+    assert.equal(traitText(c,9000).replace('9000','3000'),traitText(c,3000))
+    if(traitText(c,0)!==traitText(c,3000))dynamic++
+  }
+  assert.equal(dynamic,43)
 })
-
 test('切换目标和重算保留本局最高星，不沿用综合评分的最优标记',()=>{
   const mix={total:89,unlock:[2],people:[{index:0,pos:0}],cards:{2:{code:'钢铁意志@3'}},
     parts:{traits:15},optimal:true}
@@ -130,16 +124,28 @@ test('切换目标和重算保留本局最高星，不沿用综合评分的最�
   assert.equal(cache.star.unlock.length,0)
 })
 
-test('按芯盒逻辑区分点数、百分比倍率和百分比降低',()=>{
-  const show=(name,logic)=>traitText({name,...cards[name]},logic)
-  assert.equal(show('正面压制',200),'触发会心后降低对手全队闪避值（截图样本，随芯盒逻辑提升） · 常态 −1.2%（最多降低 6%） · 会心胜出 −4.8%（最多降低 24%）')
-  assert.equal(show('奖池叠加',200),'攻击被闪避后提升全队会心值（随芯盒逻辑变化） · 常态 +20–50 点，触发会心后重置 · 会心胜出 +26–50 点，永久存在')
-  assert.equal(show('掌控节奏',200),'每回合开始时增加爆点进度（随芯盒逻辑变化） · 常态 +15–30 点 · 闪避胜出 +40–80 点')
-  assert.match(show('逃跑路线',0),/常态 \+400 · 闪避胜出 \+1500$/)
+test('逐一复核已记录逻辑的样本，覆盖档间插值、整数截断和独立封顶',()=>{
+  const show=(name,logic)=>traitText(cards[name],logic)
+  assert.match(show('讨口子王',500),/前3回合.*常态 3\.7% · 闪避胜出 17\.5%/)
+  assert.match(show('不内耗',0),/格挡胜出 \+28%.*53\.3%.*再补满/)
+  for(const [logic,a,b] of [[0,6,26.7],[157,7.2,28],[173,7.3,28.1],[235,7.8,28.6],[415,9.1,30.1],[3000,15,50]]){
+    assert.ok(show('限流',logic).endsWith('常态 −'+a+'% · 破招胜出 −'+b+'%'))
+  }
+  assert.match(show('正面压制',200),/常态 −1.5%（最多7.5%） · 会心胜出 −5.1%（最多25.5%）/)
+  assert.match(show('奖池叠加',200),/常态 \+25，会心后重置 · 会心胜出 \+28，永久有效/)
+  assert.match(show('掌控节奏',200),/常态 \+18点 · 闪避胜出 \+47点/)
+  assert.match(show('逃跑路线',0),/常态 \+400，闪避1次后消失 · 闪避胜出 \+1500，闪避1次后消失/)
+  assert.match(show('逃跑路线',199),/闪避1次/)
+  assert.match(show('逃跑路线',200),/闪避2次/)
+  assert.match(show('逃跑路线',900),/闪避3次/)
   assert.match(show('意念合一',235),/常态 \+154 · 会心胜出 \+528$/)
   assert.match(show('心之壁',0),/常态 120% · 格挡胜出 533\.3%$/)
   assert.match(show('心之壁',235),/常态 155\.2% · 格挡胜出 572\.5%$/)
-  assert.match(show('心之壁',200),/芯盒逻辑 200 暂无实测值/)
-  assert.match(show('限流',415),/常态 −9\.1% · 破招胜出 −30\.1%$/)
-  assert.match(show('逃跑路线',200),/效果消失（芯盒逻辑 200 暂无实测值）/)
+  assert.match(show('心之壁',200),/常态 150% · 格挡胜出 566\.7%$/)
+  assert.match(show('提前待机',450),/1\.6%.*15\.6%.*4%.*36\.7%/)
+  assert.match(show('年功序列',450),/每200点\+1%（上限8%）/)
+  assert.match(show('连吃带拿',450),/0\.10点.*0\.38点.*0\.20点.*0\.77点/)
+  assert.match(show('灵活走位',450),/常态 \+3\.1% · 闪避胜出 \+9\.6%/)
+  assert.match(show('钓鱼',569),/常态 −6\.8% · 格挡胜出 −18\.8%/)
+  assert.match(show('限流',1200),/常态 −15% · 破招胜出 −36\.7%/)
 })

@@ -35,6 +35,9 @@ def cases():
     floors["people"] = [dict(person, base=[100, 100, 100, 20]), dict(person, base=[50, 50, 50, 20], attack=80)]
     yield "floors", floors
     yield "cards", game([0, 1, 2, 6, 7], {k: [1, 25] for k in CARDS}, mode="star")
+    yield "levels", dict(small, mode="mix", required=["加厚钢板"],
+                         stock={"加厚钢板@9": [1, 30], "心之壁@2": [1, 25],
+                                "闪闪发光@7": [1, 30], "情绪雪崩@4": [1, 30]})
     yield "upper", dict(SAMPLE, mode="sum", stock=dict(sorted(SAMPLE["stock"].items())))
     yield "demo-sum", dict(SAMPLE, mode="sum", seconds=12)
     yield "demo", SAMPLE
@@ -120,6 +123,18 @@ def compare(url, channel):
         browser = pw.chromium.launch(channel=channel)
         for isolated in (True, False):
             page = open_page(browser, url, isolated)
+            page.select_option("#choose", "心之壁")
+            page.locator("details:has(#cardInfo) summary").click()
+            page.select_option("#previewLevel", "2")
+            page.fill("#previewLogic", "235")
+            assert "1.35%" in page.inner_text("#cardInfo")
+            assert "155.2%" in page.inner_text("#traitInfo")
+            page.click("#add")
+            level = page.locator('select[aria-label="调整一张心之壁的等级"]')
+            assert level.input_value() == "心之壁"
+            level.select_option("心之壁@9")
+            assert level.input_value() == "心之壁@9"
+            assert page.input_value("#cap") == "25"
             for name, d in inputs.items():
                 r = query(page, d)
                 log("browser", name, d, r)

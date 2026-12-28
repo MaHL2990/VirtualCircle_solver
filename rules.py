@@ -21,29 +21,21 @@ for p in CELLS:
 # 卡名用于判断联动，库存键用于区分同名卡的不同等级。
 def variants():
     table = {}
-    cards = json.loads(Path(__file__).with_name("cards.json").read_text(encoding="utf-8"))
-    for name, src in cards.items():
-        # 属性统一放大十倍，协同和积极按点数、其余按百分点结算。缺失等级沿用最高已知等级的属性种类。
-        known = {int(k): v for k, v in src["bonuses"].items()}
-        base = max(known)
+    cards = {}
+    source = json.loads(Path(__file__).with_name("cards.json").read_text(encoding="utf-8"))
+    for name, src in source.items():
         placement = "；".join(
             f"{p['when']}，{p.get('target', '自身')} +{p['stars']}★" for p in src["placement"]
         )
         if src["trait"]:
             placement += "；放在特殊格上即可激活特性"
-        for level in (1, 2, 3):
+        for key, attrs in src["bonuses"].items():
+            level = int(key)
+            # 沿用十分之一百分点，攻防保持整数供求解器使用，同接减伤保留半个单位。
             buffs = {}
-            defensive = src["kind"] in ("格挡", "闪避")
-            for key, pct in known.get(level, known[base]).items():
-                value = round(pct * 10)
-                if level in known:
-                    buffs[key] = value
-                elif key == "攻击":
-                    buffs[key] = ((21, 32, 42) if defensive else (28, 43, 57))[level - 1]
-                elif key == "抗压":
-                    buffs[key] = ((38, 57, 76) if defensive else (29, 43, 57))[level - 1]
-                else:
-                    buffs[key] = round(value * (level + 1) / (base + 1))
+            for label, value in attrs.items():
+                hundredths = round(value * 100)
+                buffs[label] = hundredths // 10 if hundredths % 10 == 0 else hundredths / 10
             code = name if level == 1 else f"{name}@{level}"
             table[code] = dict(
                 kind=src["kind"],
@@ -51,14 +43,15 @@ def variants():
                 level=level,
                 bonuses=buffs,
                 rule=f"入盘 +{level}★；{placement}。",
-                trait=src["trait"],
-                estimated=level not in known,
+                trait=bool(src["trait"]),
+                cap=src["cap"],
             )
-    return table
+        # 各等级共用同一套战斗参数，接口只需按卡名传一份曲线。
+        cards[name] = dict(table[name], trait=src["trait"])
+    return cards, table
 
 
-VARIANTS = variants()
-CARDS = {k: c for k, c in VARIANTS.items() if c["level"] == 1}
+CARDS, VARIANTS = variants()
 WEIGHTS = {"top3": 45, "min": 10, "attack": 15, "pressure": 15, "traits": 15}
 
 
@@ -290,8 +283,23 @@ def score(d, units, placed, extra):
                 give(4 * bool(same) + 2 * (w >= 300))
             case "意志轰炸" | "逻辑走位" | "洞察要害" | "钢铁意志":
                 give(2 * bool(near))
-            case "直觉闪身" | "意志武器":
+            case "直觉闪身" | "意志武器" | "逻辑防卫" | "锋利逻辑":
                 give(1, [p] + same)
+            case "大发明家":
+                give(2 * (len(near) + len(matching(ROW[p], "会心"))) + logic // 450)
+            case "不内耗":
+                give(9 * bool(near))
+                give(w // 300, [p] + matching(ROW[p]))
+            case "闪闪发光":
+                give(4 + s // 150, [p] + around)
+            case "加厚钢板":
+                give(12 if not a else 10 if len(a) == 1 else 0)
+                give(2 * (l // 150))
+                give(l // 150, around)
+            case "上嘴脸":
+                give(6 * (len(matching(ROW[p], "会心")) >= 2) + 2 * (l // 200), [p] + matching(ROW[p]))
+            case "情绪雪崩":
+                give(5 * bool(near) + l // 300, [p] + matching(ROW[p]))
             case "磨刀石" | "狮子防守" | "精准格挡":
                 if same:
                     give(1, [p] + same)

@@ -66,7 +66,7 @@ def upper_stars(d):
         k = VARIANTS[code]["name"]
         same = qty[VARIANTS[code]["kind"]]
         # 单机体外围八格形成四对，若所有卡都贴机体，每张最多只有一张四邻卡。
-        if k in ("直觉闪身", "意志武器"):
+        if k in ("直觉闪身", "意志武器", "逻辑防卫", "锋利逻辑"):
             ring_loss += n * max(0, min(5, same) - 2)
         # 基础星之外，按发出加星的卡统计，每份联动只统计一次。
         bonus = {
@@ -74,6 +74,14 @@ def upper_stars(d):
             "痛击弱点": 4 * (same > 1) + 2 * (will >= 300),
             "直觉闪身": min(5, same),
             "意志武器": min(5, same),
+            "逻辑防卫": min(5, same),
+            "锋利逻辑": min(5, same),
+            "大发明家": 2 * (size + min(5, same - 1)) + team_logic // 450,
+            "不内耗": 9 + min(6, cards) * (will // 300),
+            "闪闪发光": min(9, cards) * (4 + sense // 150),
+            "加厚钢板": 12 + (min(9, cards) + 1) * (logic // 150),
+            "上嘴脸": min(6, cards) * (6 * (same >= 3) + 2 * (logic // 200)),
+            "情绪雪崩": min(6, cards) * (5 + logic // 300),
             "磨刀石": min(5, same) + 2 * (will >= 100),
             "狮子防守": min(5, same) + 4 * (logic >= 300),
             "精准格挡": min(5, same) + 2 * (logic >= 100),
@@ -572,8 +580,24 @@ async def solve_shared(d, cp_model, workers, fixed=None):
                     val += 4 * atleast(count(N4[p], t)) + 2 * threshold("will", 300)
                 case "意志轰炸" | "逻辑走位" | "洞察要害" | "钢铁意志":
                     val += 2 * near
-                case "直觉闪身" | "意志武器":
+                case "直觉闪身" | "意志武器" | "逻辑防卫" | "锋利逻辑":
                     spread([p] + N4[p], 1, t)
+                case "大发明家":
+                    val += 2 * (n + count(ROW[p], t)) + quotient(450, "logic")
+                case "不内耗":
+                    val += 9 * near
+                    spread([p] + ROW[p], highest("will", 300))
+                case "闪闪发光":
+                    spread([p] + N8[p], 4 + highest("sense", 150))
+                case "加厚钢板":
+                    others = count(N4[p])
+                    steps = highest("logic", 150)
+                    val += 12 - 2 * atleast(others) - 10 * atleast(others, 2) + 2 * steps
+                    spread(N8[p], steps)
+                case "上嘴脸":
+                    spread([p] + ROW[p], 6 * atleast(count(ROW[p], t), 2) + 2 * highest("logic", 200))
+                case "情绪雪崩":
+                    spread([p] + ROW[p], 5 * near + highest("logic", 300))
                 case "磨刀石" | "狮子防守" | "精准格挡":
                     spread([p] + N4[p], atleast(count(N4[p], t)), t)
                     attr, limit, bonus = {

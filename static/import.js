@@ -239,7 +239,7 @@
     for(const [k,[n,cap]] of Object.entries(seen)){
       // 截图无法判断已购买的升级，优先保留本局手动设置的高等级副本。
       let remaining=n
-      for(const code of [k+'@3',k+'@2']){
+      for(const code of levelCodes(k).slice(1).reverse()){
         const kept=Math.min(remaining,d.stock[code]?.[0]||0)
         if(kept)stock[code]=[replace?kept:d.stock[code][0],cap]
         remaining-=kept

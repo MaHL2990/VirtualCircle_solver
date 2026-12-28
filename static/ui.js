@@ -107,6 +107,9 @@ function form(){
   $('addUnit').disabled=d.people.length>=3
   stock();changed()
 }
+function levelCodes(name){
+  return Array.from({length:9},(_,i)=>i?name+'@'+(i+1):name)
+}
 function stock(){
   $('stock').replaceChildren()
   $('qty').textContent=Object.values(d.stock).reduce((a,b)=>a+b[0],0)+' 张'
@@ -118,9 +121,9 @@ function stock(){
       (c.trait?'<label><input type="checkbox"> 必激活</label>':'')+'</div>'
     el.querySelector('strong').onclick=()=>{$('choose').value=k;showCard(code);$('cardInfo').parentElement.open=true}
     const level=el.querySelector('select')
-    for(const next of [k,k+'@2',k+'@3']){
+    for(const next of levelCodes(k)){
       const v=data.variants[next]
-      level.add(new Option((v.estimated?'≈':'')+'Lv.'+v.level,next))
+      level.add(new Option('Lv.'+v.level,next))
     }
     level.value=code
     function removeOne(){
@@ -139,7 +142,15 @@ function stock(){
     plus.disabled=n>=32
     plus.onclick=()=>{d.stock[code][0]++;stock();changed()}
     const [num,req]=el.querySelectorAll('input')
-    num.oninput=()=>{d.stock[code][1]=Number(num.value);changed()}
+    num.dataset.card=k
+    num.oninput=()=>{
+      for(const key of levelCodes(k))if(d.stock[key])d.stock[key][1]=Number(num.value)
+      for(const other of $('stock').querySelectorAll('input[data-card]')){
+        if(other.dataset.card===k&&other!==num)other.value=num.value
+      }
+      if($('choose').value===k)$('cap').value=num.value
+      changed()
+    }
     if(req){
       req.checked=d.required.includes(k)
       req.onchange=()=>{d.required=req.checked?[...d.required,k]:d.required.filter(x=>x!==k);stock();changed()}
@@ -152,35 +163,43 @@ function buffText(name,value){
 }
 function showCard(code){
   const k=$('choose').value,c=data.variants[code]||data.cards[k]
-  $('cardInfo').textContent='Lv.'+c.level+(c.estimated?'（估算）':'')+' · '+Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')+'。'+c.rule
-  $('cap').disabled=!!d.stock[k]
-  $('cap').value=d.stock[k]?.[1]??({
-    战歌起:30,受击反馈:30,热血组合技:30,高能时刻:25,小巧思:25,讨口子王:25,
-    限流:25,掌控节奏:25,正面压制:25,同社情:25,先手必胜:25,绝对专注:25,
-    摸头闪避:20,自在极意:20,奖池叠加:20,放手一搏:20
-  }[k]||15)
+  $('previewLevel').value=c.level
+  $('cardInfo').textContent='Lv.'+c.level+' · '+Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')+'。'+c.rule
+  $('logicLabel').hidden=!c.trait
+  const logic=Math.max(0,Math.trunc(Number($('previewLogic').value)))
+  $('traitInfo').textContent=c.trait?traitText(data.cards[k],logic):''
+  const existing=levelCodes(k).find(key=>d.stock[key])
+  $('cap').disabled=!!existing
+  $('cap').value=existing?d.stock[existing][1]:c.cap
+}
+// 原表每 50 点采样一次，省略末尾重复值。按 32 位小数还原定点数，避免在取整边界多算一点。
+function traitValue(values,logic){
+  if(!Array.isArray(values))return values
+  const scale=2**32
+  const fixed=x=>Math.floor(x*scale)/scale
+  const x=Math.min(fixed(Math.max(0,logic)/50),values.length-1)
+  const i=Math.floor(x),lo=fixed(values[i]),hi=fixed(values[Math.ceil(x)])
+  return lo+fixed((hi-lo)*(x-i))
 }
 function traitText(c,logic){
   const t=c.trait
-  if(typeof t==='string')return t
-  if(t.byLogic){
-    const values=t.byLogic[logic]
-    const reduction=c.name==='限流'
-    if(!values)return t.effect+(reduction?'降低':'')+'（芯盒逻辑 '+logic+' 暂无实测值）'
-    const format=v=>reduction?'−'+v+'%':t.normal?.endsWith('%')?v+'%':'+'+v
-    return t.effect+'（芯盒逻辑 '+logic+'） · 常态 '+format(values[0])+' · '+c.kind+'胜出 '+format(values[1])
-  }
-  const note=t.sample?'（截图样本，随芯盒逻辑提升）':
-    t.logic==='浮动'?'（随芯盒逻辑变化）':t.logic!=null?'（样本逻辑 '+t.logic+'）':''
-  return t.effect+note+' · 常态 '+t.normal+' · '+c.kind+'胜出 '+t.win
+  const render=text=>text.replace(/\{(\w+)\|(\w+)\}/g,(_,key,fmt)=>{
+    const v=traitValue(t.params[key],logic)
+    if(fmt==='int')return Math.trunc(v)
+    if(fmt==='points')return Math.round(v*100)
+    if(fmt==='fixed2')return v.toFixed(2)
+    return Math.round(v*(fmt==='pct'?10:1000))/10+'%'
+  })
+  const note=Object.values(t.params).some(v=>Array.isArray(v)&&v.length>1)?'芯盒逻辑 '+logic:'固定效果'
+  return render(t.effect)+'（'+note+'） · 常态 '+render(t.normal)+' · '+c.kind+'胜出 '+render(t.win)
 }
 function detail(p){
   const a=r.cards[p], c=data.variants[a.code]
   const sources=Object.entries(a.sources).map(([k,v])=>k+' +'+v).join(' · ')
   const buffs=Object.entries(c.bonuses).map(([k,v])=>buffText(k,v/10)).join('，')
-  $('detail').textContent=coord(p)+' '+a.name+' Lv.'+c.level+(c.estimated?'（属性估算）':'')+'  '+a.star+'★'+(a.lost?'（溢出 '+a.lost+'）':'')+'\n'+sources+'\n'+
+  $('detail').textContent=coord(p)+' '+a.name+' Lv.'+c.level+'  '+a.star+'★'+(a.lost?'（溢出 '+a.lost+'）':'')+'\n'+sources+'\n'+
     (a.near.length?'机体 '+a.near.map(i=>i+1).join('、')+' 获得 '+c.kind+' +'+r.total+'，'+buffs:'未相邻机体，不提供相邻属性加成')+
-    '\n'+c.rule+(c.trait?'\n'+(a.active?'已激活':'未激活')+' · '+traitText(c,r.logic):'')
+    '\n'+c.rule+(c.trait?'\n'+(a.active?'已激活':'未激活')+' · '+traitText(data.cards[c.name],r.logic):'')
 }
 function draw(){
   const show=r&&!editing
@@ -268,7 +287,6 @@ function report(){
     (b.damage?'　驻场增伤 +'+b.damage+'%':'')+(b.assist?'　援助增伤 +'+b.assist+'%':'')+'</p>')
   for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>buffText(k,v)).join('　')+'</p>')
   if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
-  if(Object.values(r.cards).some(a=>data.variants[a.code].estimated))lines.push('<p>部分卡牌等级尚无实测面板，使用同类卡的估算比例。</p>')
   lines.push('</details></section>')
   $('report').innerHTML=lines.join('')
   $('report').querySelectorAll('.unitTitle').forEach((title,i)=>{
@@ -316,7 +334,7 @@ async function init(){
   const response=await fetch(window.solveInBrowser?'data.json':'/data',{cache:'no-cache'})
   if(!response.ok)throw Error('Data request failed: '+response.status)
   data=await response.json()
-  if(!data.boxes||!data.variants||!data.weights){
+  if(!data.boxes||!data.variants?.['钢铁意志@9']||!data.weights){
     status(window.solveInBrowser?'页面数据版本过旧，请强制刷新。':'本机服务版本过旧，请关闭原服务窗口，再双击 start.cmd。',true)
     return
   }
@@ -354,9 +372,14 @@ async function init(){
   }
   for(const t of names)for(const [k,c] of Object.entries(data.cards))if(c.kind===t)$('choose').add(new Option(t+' · '+k,k))
   $('choose').onchange=()=>showCard()
+  for(let i=1;i<=9;i++)$('previewLevel').add(new Option('Lv.'+i,i))
+  $('previewLevel').onchange=$('previewLogic').oninput=()=>{
+    showCard(levelCodes($('choose').value)[Number($('previewLevel').value)-1])
+  }
   $('add').onclick=()=>{
     const k=$('choose').value
-    if(!d.stock[k])d.stock[k]=[0,Number($('cap').value)]
+    const existing=levelCodes(k).find(key=>d.stock[key])
+    if(!d.stock[k])d.stock[k]=[0,existing?d.stock[existing][1]:Number($('cap').value)]
     d.stock[k][0]=Math.min(32,d.stock[k][0]+1);stock();changed()
   }
   $('addUnit').onclick=()=>{d.people.push(fresh());form()}
