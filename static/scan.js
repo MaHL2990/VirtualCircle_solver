@@ -292,7 +292,8 @@ const CardScan = (() => {
   function analyze(src,names,templates,learned,previous='',boxes=[]){
     const box=locate(src),c=normalize(src,box)
     const title=glyph(crop(c,205,32,170,43),(r,g,b)=>Math.min(r,g,b)>188)
-    const hit=boxes.length>1?readText(title,boxes,['bold 30px "Microsoft YaHei"','bold 30px SimHei','bold 30px SimSun'],64):{}
+    // Arial 的窄加号更接近「聚光灯++」标题，中文沿用系统回退字体。
+    const hit=boxes.length>1?readText(title,boxes,['bold 30px "Microsoft YaHei"','bold 30px SimHei','bold 30px SimSun','bold 30px Arial'],64):{}
     const preset=hit.loss<.22&&hit.gap>.06?hit.name:''
     const seen=[],board=[]
     function card(face,cap,place,side,slot){
