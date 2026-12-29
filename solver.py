@@ -6,7 +6,7 @@ import time
 from collections import Counter, defaultdict
 from card_db import active_library
 from card_cp import PlacementCompiler
-from star_bounds import upper_stars
+from star_bounds import metric_bounds, upper_stars
 from trade import affordable_order, available_stock, constrain_trade, trade_rank
 from rules import (
     BLOCK,
@@ -299,22 +299,32 @@ def _solve_browser(d):
     return result
 
 
-def solve(d, fixed=None):
+def solve(d, fixed=None, *, progress=None):
     import asyncio
     from ortools.sat.python import cp_model
 
-    return asyncio.run(solve_shared(d, cp_model, 6, fixed))
+    return asyncio.run(solve_shared(d, cp_model, 6, fixed, progress=progress))
 
 
-async def solve_shared(d, cp_model, workers, fixed=None):
+async def solve_shared(d, cp_model, workers, fixed=None, *, progress=None):
     """两端共用建模与复核。仅 WASM 的 solve 返回可等待的 Promise 包装。"""
     with using_library(d) as library:
-        return await _solve_shared(d, cp_model, workers, fixed, library.variants)
+        return await _solve_shared(d, cp_model, workers, fixed, library.variants, progress)
 
 
-async def _solve_shared(d, cp_model, workers, fixed, variants):
+async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
     validate(d)
     start = time.perf_counter()
+    native = hasattr(cp_model, "CpSolverSolutionCallback")
+    if native and fixed is None:
+        from small_solver import try_small
+        if progress:
+            progress(dict(phase="small"))
+        result = try_small(d)
+        if result is not None:
+            return result
+    if progress:
+        progress(dict(phase="seed"))
     candidates = []
     mixing = d["mode"] == "mix"
     floors = score_floors(d)
@@ -322,8 +332,22 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
     model_start = time.perf_counter()
     timing = dict(seed_ms=round((model_start - start) * 1000, 2), model_ms=0, solve_ms=0,
                   call_ms=0, calls=0, workers=workers)
-    m = cp_model.CpModel()
     people, stock, grid = d["people"], available_stock(d), d["grid"]
+    required_count = lineup_count(d)
+    sources = {}
+    max_star = upper_stars(d, sources)
+    space = len(open_cells(d)) + min(d["budget"], sum(t in "SL" for t in grid))
+    slots = min(sum(n for n, _ in stock.values()), max(0, space - 4 * (required_count or 1)))
+    limits_by_mode, hit_limits, max_hits = metric_bounds(d, stock, slots, max_star)
+    if (initial and not mixing and not initial["unlock"] and not initial.get("trade", {}).get("cost")
+            and initial["total"] == max_star and initial["values"][d["mode"]] == limits_by_mode[d["mode"]]):
+        timing["model_ms"] = round((time.perf_counter() - model_start) * 1000, 2)
+        initial.update(method="bound", timing=timing, optimal=True, bound=limits_by_mode[d["mode"]],
+                       elapsed=round(time.perf_counter() - start, 2), fallback=False)
+        return initial
+    if progress:
+        progress(dict(phase="model", stars=initial and initial["total"]))
+    m = cp_model.CpModel()
     new = lambda: m.new_bool_var("")
 
     def atleast(expr, k=1):
@@ -334,10 +358,10 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
         m.add(expr < k).only_enforce_if(~b)
         return b
 
-    def gate(b, expr):
+    def gate(b, expr, maximum=1):
         if isinstance(expr, int):
             return b * expr
-        v = m.new_int_var(0, 99999, "")
+        v = m.new_int_var(0, maximum, "")
         m.add(v == expr).only_enforce_if(b)
         m.add(v == 0).only_enforce_if(~b)
         return v
@@ -369,7 +393,6 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
     used = [new() for i in ids]
     for i in ids:
         m.add(sum(unit[i].values()) == used[i])
-    required_count = lineup_count(d)
     m.add(sum(used) == required_count if required_count else sum(used) >= 1)
     x = {p: {k: new() for k in stock} for p in cells}
     has, typ, adj = {}, {}, {}
@@ -387,19 +410,24 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
                 == sum(unit[i][q] for q, b in positions.items() if p not in b and b.intersection(N4[p]))
             )
     counts = {k: sum(x[p][k] for p in cells) for k in stock}
+    m.add(sum(has.values()) + 4 * sum(used) <= len(opened) + sum(extra.values()))
+    m.add(sum(has.values()) <= slots)
     for name, (qty, _) in stock.items():
         m.add(counts[name] <= qty)
     cost, expense = constrain_trade(m, d, counts)
 
     if fixed is not None:
-        units0, cards0, extra0 = fixed
+        cards0 = fixed[1]
         # 无法负担的商品可能已从建模池剔除，固定盘面必须明确拒绝。
         check(all(k in stock for k in cards0.values()), "固定摆法含未持有且无法购买的卡牌")
-    elif initial:
-        units0 = {u["index"]: u["pos"] for u in initial["people"]}
-        cards0 = {p: c["code"] for p, c in initial["cards"].items()}
-        extra0 = initial["unlock"]
-    if fixed is not None or initial:
+    def apply_hint(candidate):
+        if candidate is not None:
+            m.clear_hints()
+            anchors = {u["index"]: u["pos"] for u in candidate["people"]}
+            layout = {p: c["code"] for p, c in candidate["cards"].items()}
+            unlocks = candidate["unlock"]
+        else:
+            anchors, layout, unlocks = fixed
 
         def hint(v, b):
             if fixed is not None:
@@ -409,12 +437,15 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
 
         for i in ids:
             for p, v in unit[i].items():
-                hint(v, units0.get(i) == p)
+                hint(v, anchors.get(i) == p)
         for p in cells:
             for k, v in x[p].items():
-                hint(v, cards0.get(p) == k)
+                hint(v, layout.get(p) == k)
         for p, v in extra.items():
-            hint(v, p in extra0)
+            hint(v, p in unlocks)
+
+    if fixed is not None or initial:
+        apply_hint(initial)
 
     compiler = PlacementCompiler(m, x, has, adj, used, people, grid, d.get("teamSense"))
     income = defaultdict(list)
@@ -462,48 +493,37 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
     for k in d["required"]:
         m.add(sum(active[k]) >= 1)
     stars = {}
-    max_star = upper_stars(d)
+    max_cap = max((cap for _, cap in stock.values()), default=0)
     for p in cells:
-        stars[p] = m.new_int_var(0, 99, "")
+        stars[p] = m.new_int_var(0, max_cap, "")
         cap = sum(stock[k][1] * v for k, v in x[p].items())
         m.add_min_equality(stars[p], [sum(income[p]), cap])
     total = m.new_int_var(3, max_star, "")
     m.add(total == sum(stars.values()) + 3 * sum(used))
+    if sources and len(cells) >= 12:
+        # 一张卡可给其他卡加星，按“发出”的上界合计，不能把它误当作自身封顶。
+        box_limit = 0
+        if growth:
+            limit = growth_stars if isinstance(growth_stars, int) else 5
+            box_limit += limit * sum(counts[k] for k in stock if variants[k]["kind"] in growth["kinds"])
+        if box in ("聚光灯++", "村好剑"):
+            box_limit += max(a["will"] for a in people) // 200 * sum(has.values())
+        elif required_count == preset.get("units"):
+            if box == "区域骑士":
+                box_limit += preset["stars"] * sum(has[p] for p in cells if grid[p] in "TS")
+            else:
+                box_limit += preset["stars"] * sum(has.values())
+        m.add(total <= 3 * required_count + box_limit + sum(sources[k] * counts[k] for k in stock))
     best = []
     individual = [[] for i in ids]
     if d["mode"] != "star" or any(a.get("highest") for a in people):
-        # 每种策略只取一名角色，同一张卡在四项最高值合计中至多贡献一次。
-        max_hits = min(
-            8 * (required_count or len(people)),
-            len(cells) - 4 * (required_count or 1),
-            sum(
-                min(8, sum(n for k, (n, _) in stock.items() if variants[k]["kind"] == t)) for t in TYPES
-            ),
-        )
         base_bound = sum(max(a["base"][j] for a in people) for j in range(4))
-        if (
-            initial
-            and d["mode"] in ("sum", "top3")
-            and not initial["unlock"]
-            and not initial.get("trade", {}).get("cost")
-            and initial["total"] == max_star
-            and initial["values"][d["mode"]] == base_bound + max_hits * max_star
-        ):
-            timing["model_ms"] = round((time.perf_counter() - model_start) * 1000, 2)
-            initial.update(
-                timing=timing,
-                optimal=True,
-                bound=base_bound + max_hits * max_star,
-                elapsed=round(time.perf_counter() - start, 2),
-                fallback=False,
-            )
-            return initial
         for j, t in enumerate(TYPES):
             per_unit = []
             for i, a in enumerate(people):
-                hits = m.new_int_var(0, 8, "")
+                hits = m.new_int_var(0, hit_limits[j], "")
                 m.add(hits == sum(gate(adj[p, i], typ[p, t]) for p in cells))
-                points = m.new_int_var(0, 8 * max_star, "")
+                points = m.new_int_var(0, hit_limits[j] * max_star, "")
                 m.add_multiplication_equality(points, [hits, total])
                 per_unit.append(points + used[i] * a["base"][j])
                 individual[i].append(per_unit[-1])
@@ -525,12 +545,15 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
     if mixing:
         # 同名特性只计一种。多人攻防取上阵角色平均，避免多放机体直接抬高面板。
         options["traits"] = sum(atleast(sum(v)) for v in active.values())
-        count_units = m.new_int_var(1, len(people), "")
-        m.add(count_units == sum(used))
+        count_units = required_count or m.new_int_var(1, len(people), "")
+        if not required_count:
+            m.add(count_units == sum(used))
         flat = total * preset.get("attackPerStar", 0)
         # 锋芒毕露达到门槛后按全部星数增加抗压。
-        extra_pressure = 3 * gate(atleast(total, 100), total) if box == "合锋破阵" else 0
+        extra_pressure = 3 * gate(atleast(total, 100), total, max_star) if box == "合锋破阵" else 0
         stats = {"attack": [], "pressure": []}
+        peaks = {label: max((variants[k]["bonuses"].get(label, 0) for k in stock), default=0)
+                 for label in ("攻击", "抗压")}
         for i, a in enumerate(people):
             atk = a.get("attack", 40)
             hp = a.get("pressure", 400)
@@ -539,11 +562,13 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
             for p in cells:
                 for label, key, base in (("攻击", "attack", atk), ("抗压", "pressure", hp)):
                     bonus = sum(variants[k]["bonuses"].get(label, 0) * v for k, v in x[p].items())
-                    stats[key].append(base * gate(adj[p, i], bonus))
+                    # 此处用真实峰值过小的离散域会显著拖慢多机体的求解初始化。
+                    # 上界略放宽不改变约束，等式仍只允许该格的真实加成或 0。
+                    stats[key].append(base * gate(adj[p, i], bonus, max(128, peaks[label])))
         for key, bonus in (("attack", flat), ("pressure", 15 * flat + extra_pressure)):
             # 每台 2×2 机体至多接触八张卡。自定义库不受旧面板常数限制。
             label = "攻击" if key == "attack" else "抗压"
-            peak = max((variants[k]["bonuses"].get(label, 0) for k in stock), default=0)
+            peak = peaks[label]
             base_max = max(a.get(key, 40 if key == "attack" else 400) for a in people)
             mean = m.new_int_var(0, base_max * (1000 + 8 * peak), "")
             m.add_division_equality(mean, sum(stats[key]), count_units)
@@ -556,18 +581,32 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
 
     timing["model_ms"] = (time.perf_counter() - model_start) * 1000
 
-    async def search(expr, seconds, *, constrained=False):
+    async def search(expr, seconds, phase, *, constrained=False):
         objective_start = time.perf_counter()
         m.maximize(expr)
         solver.parameters.max_time_in_seconds = max(0.02, seconds)
+        callback = None
+        if progress:
+            progress(dict(phase=phase))
+            if native and phase != "expense":
+                class Updates(cp_model.CpSolverSolutionCallback):
+                    def on_solution_callback(self):
+                        value, bound = round(self.objective_value), round(self.best_objective_bound)
+                        if phase in ("mix", "primary"):
+                            value, bound = (value + 36) // tie, (bound + 36) // tie
+                        progress(dict(phase=phase, value=value, bound=max(value, bound),
+                                      stars=self.value(total)))
+                callback = Updates()
         before = time.perf_counter()
         timing["model_ms"] += (before - objective_start) * 1000
-        status = solver.solve(m)
+        status = solver.solve(m, callback) if callback else solver.solve(m)
         if hasattr(status, "__await__"):
             status = await status
         timing["call_ms"] += (time.perf_counter() - before) * 1000
         timing["solve_ms"] += solver.wall_time * 1000
         timing["calls"] += 1
+        timing.setdefault("stages", []).append(dict(phase=phase, ms=round(solver.wall_time * 1000, 2),
+                                                   proven=status == cp_model.OPTIMAL))
         if status == cp_model.INFEASIBLE:
             if constrained:
                 raise ValueError("没有同时满足各项最低分的摆法，请降低要求")
@@ -598,10 +637,22 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
     deadline = time.perf_counter() + d["seconds"]
     if mixing:
         # 对各分项分别找可行基准，再把剩余预算用于综合目标。小盘可证明全部基准最优。
+        proven = []
         for k in WEIGHTS:
             if fixed is not None:
                 break
-            r, ok = await search(options[k], d["seconds"] * 0.08)
+            peak = max((a["metrics"][k] for a in candidates), default=-1)
+            if peak == limits_by_mode[k]:
+                proven.append(k)
+                continue
+            remaining = deadline - time.perf_counter()
+            if remaining < d["seconds"] * .55:
+                exact = False
+                continue
+            r, ok = await search(options[k], min(d["seconds"] * 0.08, remaining), k)
+            if ok or (r and r["metrics"][k] == limits_by_mode[k]):
+                proven.append(k)
+                ok = True
             exact &= ok
             if r:
                 candidates.append(r)
@@ -624,14 +675,20 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
             if k in floors:
                 m.add(term >= floors[k])
             terms.append(term)
-        target = sum(terms) if terms else total
-        lower = max((mix_value(a, reference, floors) for a in candidates), default=-1)
+        # 五项基准全为零时综合分为零，总星仍作为独立的次级目标。
+        target = sum(terms) if terms else m.new_int_var(0, 0, "")
+        leader = max(candidates, key=lambda a: (mix_value(a, reference, floors), a["total"],
+                     -len(a["unlock"]), *trade_rank(a)), default=None)
+        lower = mix_value(leader, reference, floors) if leader else -1
         if lower >= 0:
             m.add(target >= lower)
+            if leader is not initial:
+                apply_hint(leader)
         timing["model_ms"] += (time.perf_counter() - model_start) * 1000
         r, ok = await search(
             target * tie + total * 37 - sum(extra.values()),
             deadline - time.perf_counter(),
+            "mix",
             constrained=bool(floors),
         )
         if r:
@@ -655,7 +712,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
                 >= initial["values"][d["mode"]] * tie + initial["total"] * 37 - len(initial["unlock"])
             )
             timing["model_ms"] += (time.perf_counter() - model_start) * 1000
-        r, exact = await search(target * tie + total * 37 - sum(extra.values()), d["seconds"])
+        r, exact = await search(target * tie + total * 37 - sum(extra.values()), d["seconds"], "primary")
         result = r or initial
         if r and initial and d.get("shop"):
             signature = lambda a: (a["values"][d["mode"]], a["total"], -len(a["unlock"]))
@@ -664,7 +721,9 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
         check(result, "限时内没有找到可行解，请延长搜索时间或检查条件")
         if r and solver.value(target) != result["values"][d["mode"]]:
             raise RuntimeError("Target mismatch")
-        bound = (round(solver.best_objective_bound) + 36) // tie if r else None
+        bound = limits_by_mode[d["mode"]]
+        if r:
+            bound = min(bound, (round(solver.best_objective_bound) + 36) // tie)
     # 沿用原有目标、总星与解锁顺序。在剩余时间内再省 PT，避免直接放大
     # 综合目标系数导致整数溢出。只有相同战力的方案才参与交易比较。
     if fixed is None and result.get("trade", {}).get("cost"):
@@ -674,18 +733,27 @@ async def _solve_shared(d, cp_model, workers, fixed, variants):
             m.add(target == goal)
             m.add(total == result["total"])
             m.add(sum(extra.values()) == len(result["unlock"]))
-            cheaper, economy_optimal = await search(-expense, spare_time)
+            apply_hint(result)
+            cheaper, economy_optimal = await search(-expense, spare_time, "expense")
             if cheaper and trade_rank(cheaper) > trade_rank(result):
-                result = cheaper
                 if mixing:
+                    # 交易阶段也可能提高此前未证最优的基准。统一重评后再比较。
+                    candidates.append(cheaper)
+                    limits = maxima()
+                    exact &= limits == reference
+                    result = max(candidates, key=rank)
                     finish_mix(result, limits, floors)
+                else:
+                    result = cheaper
             exact &= economy_optimal
         else:
             exact = False
     for key in ("model_ms", "call_ms", "solve_ms"):
         timing[key] = round(timing[key], 2)
+    if mixing and fixed is None:
+        result["provenMetrics"] = proven
     result.update(
-        timing=timing,
+        timing=timing, method="cp",
         optimal=exact, bound=bound, elapsed=round(time.perf_counter() - start, 2), fallback=r is None
     )
     return trim(d, result) if fixed is None else result

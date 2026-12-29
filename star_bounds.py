@@ -3,7 +3,7 @@
 from collections import Counter
 
 from card_db import active_library
-from rules import BOXES, lineup_count
+from rules import BOXES, TYPES, box_bonus, lineup_count
 from trade import available_stock
 
 
@@ -121,14 +121,15 @@ def _source(card, size, slots, kinds, stats, ring):
     return stars + sum(groups.values())
 
 
-def upper_stars(d):
+def upper_stars(d, source_limits=None):
     """枚举允许的上场人数，取逐卡封顶上界与来源上界中较小的一个。"""
     team = d["people"]
     size = lineup_count(d)
     stats = {attr: sorted(u[attr] for u in team) for attr in ("logic", "will", "sense")}
     stats["teamSense"] = d.get("teamSense")
     variants = active_library.get().variants
-    stock = [(variants[key], n, cap) for key, (n, cap) in available_stock(d).items()]
+    pool = available_stock(d)
+    stock = [(variants[key], n, cap) for key, (n, cap) in pool.items()]
     kinds = Counter()
     for card, n, _ in stock:
         kinds[card["kindId"]] += n
@@ -143,8 +144,11 @@ def upper_stars(d):
 
         def sources(ring=False):
             values = []
-            for card, n, _ in stock:
+            for key, (card, n, _) in zip(pool, stock):
                 value = _source(card, u, slots, kinds, stats, ring)
+                if source_limits is not None and size and not ring:
+                    # 固定上阵数才能复用逐来源系数。此处不包含芯盒加成。
+                    source_limits[key] = min(value, 99 * slots)
                 values.extend([value] * min(n, slots))
             return sum(sorted(values, reverse=True)[:slots])
 
@@ -168,3 +172,30 @@ def upper_stars(d):
         return 3 * u + min(sum(caps[:slots]), total)
 
     return max(ceiling(u) for u in ([size] if size else range(1, len(team) + 1)))
+
+
+def metric_bounds(d, stock, slots, max_star):
+    """只使用必要条件推导分项上界，达到上界的已有解可直接证明该分项。"""
+    team = d["people"]
+    count = lineup_count(d)
+    variants = active_library.get().variants
+    grid = d["grid"]
+    special = grid.count("T") + min(d["budget"], grid.count("S"))
+    traits = {variants[k]["id"] for k in stock if variants[k]["trait"]}
+    base = [max(a["base"][j] for a in team) for j in range(4)]
+    # 同一类只取一个人的最高拼点，故同一张卡即使接触两人也最多贡献一次。
+    hits = [min(8, slots, sum(n for k, (n, _) in stock.items() if variants[k]["kind"] == t))
+            for t in TYPES]
+    max_hits = min(slots, sum(hits), 8 * (count or len(team)))
+    caps = dict(star=max_star, traits=min(slots, special, len(traits)),
+                min=min(v + n * max_star for v, n in zip(base, hits)),
+                sum=sum(base) + max_hits * max_star,
+                top3=sum(base) - min(base) + min(max_hits, sum(hits)-min(hits)) * max_star)
+    extra = box_bonus(d["box"], max_star, count or 1)
+    for key, label, default in [("attack", "攻击", 40), ("pressure", "抗压", 400)]:
+        boosts = sorted((variants[k]["bonuses"].get(label, 0)
+                         for k, (n, _) in stock.items() for _ in range(min(8, n))), reverse=True)
+        bases = sorted((a.get(key, default) for a in team), reverse=True)[:count or 1]
+        caps[key] = (sum(bases) * (1000 + sum(boosts[:min(8, slots)])) // len(bases)
+                     + 1000 * extra[key])
+    return caps, hits, max_hits

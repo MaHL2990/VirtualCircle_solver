@@ -256,6 +256,95 @@ const CardScan = (() => {
     return null
   }
 
+  // 顶栏、机位编号和卡底共用 9 行点阵字。每行用二进制位表示，
+  // 「1」宽 5 点、「4」宽 7 点，其余宽 6 点。先分割再比对，避免系统字体差异。
+  const digits=[
+    [30,51,55,55,51,59,59,51,30], [3,7,31,3,3,3,3,3,3],
+    [30,51,51,3,6,12,24,48,63], [30,51,51,3,14,3,51,51,30],
+    [48,48,54,54,54,102,127,6,6], [63,48,48,48,62,3,3,6,60],
+    [14,12,24,62,51,51,51,51,30], [63,3,6,6,12,12,24,24,24],
+    [30,51,51,59,30,55,51,51,30], [30,51,51,51,51,31,6,12,28]
+  ]
+  function bands(a,stride,left,top,right,bottom,ink){
+    const out=[]
+    for(let x=left;x<right;x++)for(let y=top;y<bottom;y++){
+      const i=4*(y*stride+x)
+      if(!ink(a[i],a[i+1],a[i+2]))continue
+      if(!out.length||out.at(-1).r<x)out.push({l:x,r:x,t:y,b:y,area:0})
+      const v=out.at(-1)
+      v.t=Math.min(v.t,y);v.b=Math.max(v.b,y+1);v.r=x+1;v.area++
+    }
+    return out.filter(v=>v.area>=8)
+  }
+  function boardDigits(a,stride,left,top,right,bottom,size,center,ink=(r,g,b)=>Math.max(r,g,b)<124){
+    const parts=bands(a,stride,left,top,right,bottom,ink)
+    // 数字被遮挡或连笔时，不要只读其中一部分。
+    if(!parts.length||parts.length>4||Math.abs((parts[0].l+parts.at(-1).r)/2-center)>size*.23)return ''
+    let value=''
+    for(const {l,r,t,b} of parts){
+      const h=b-t,w=r-l
+      if(Math.abs(h-size)>size*.17||w/h<.4||w/h>.92)return ''
+      const choices=digits.map((rows,n)=>{
+        const width=n===1?5:n===4?7:6
+        let errors=0
+        for(let y=0;y<9;y++)for(let x=0;x<width;x++){
+          const i=4*(Math.floor(t+h*(y+.5)/9)*stride+Math.floor(l+w*(x+.5)/width))
+          const expected=(rows[y]>>(width-1-x))&1
+          if(Number(ink(a[i],a[i+1],a[i+2]))!==expected)errors++
+        }
+        return {n,loss:errors/(width*9)+.25*Math.abs(w/h-width/9)}
+      }).sort((a,b)=>a.loss-b.loss)
+      if(choices[0].loss>.14||choices[1].loss-choices[0].loss<.04)return ''
+      value+=choices[0].n
+    }
+    return value
+  }
+  function cardStars(face){
+    // 低星卡显示一排居中的星。单颗靠左则后面必须有可辨认的数字。
+    const a=pixels(face)
+    const stars=bands(a,face.width,3,105,131,129,(r,g,b)=>r>221&&g>228&&b<160)
+    if(!stars.length||stars.length>5||stars.some(v=>v.area<23||v.area>170||v.r-v.l<7||v.r-v.l>21))return null
+    const centers=stars.map(v=>(v.l+v.r)/2)
+    if(Math.abs((centers[0]+centers.at(-1))/2-67)<=4){
+      return centers.every((x,i)=>!i||Math.abs(x-centers[i-1]-25)<=4)?centers.length:null
+    }
+    if(stars.length!==1||centers[0]<45||centers[0]>61)return null
+    // 压缩时底纹颜色会渗入数字。先按亮度读，模糊时再比较三个通道的峰值。
+    const read=ink=>boardDigits(a,face.width,Math.round(centers[0])+13,103,119,130,22,81,ink)
+    const text=read((r,g,b)=>r+2*g+b<430)||read((r,g,b)=>Math.max(r,g,b)<150)
+    if(!/^[1-9]\d?$/.test(text)||Math.abs(centers[0]-(text.length===2?51:59))>5)return null
+    return Number(text)
+  }
+  function totalStars(line){
+    const text=boardDigits(pixels(line),line.width,0,0,line.width,line.height,29,45)
+    return /^(0|[1-9]\d{0,3})$/.test(text)?Number(text):null
+  }
+  function boardUnits(board,previous=''){
+    const known=[],unknown=[],occupied=new Set(),units=[]
+    // 连在一起的机体可能有多个 2×2 候选框。优先用左上角的 01～03 定位。
+    for(let pos=0;pos<30;pos++){
+      if(pos%6===5)continue
+      const cells=[pos,pos+1,pos+6,pos+7]
+      const covered=cells.filter(p=>board[p].covered).length
+      if(covered<3)continue
+      const face=board[pos].face
+      const text=boardDigits(pixels(face),face.width,7,1,79,55,42,43)
+      if(/^0[123]$/.test(text))known.push({pos,cells,index:Number(text)-1})
+      else if(covered===4)unknown.push({pos,cells,index:null})
+    }
+    for(const {pos,cells,index} of known.concat(unknown)){
+      if(units.length===3||cells.some(p=>occupied.has(p)))continue
+      units.push({pos,index})
+      for(const p of cells){
+        occupied.add(p)
+        board[p].covered=true
+        board[p].state='TS'.includes(previous[p])?'T':'O'
+      }
+    }
+    for(const u of units)if(known.filter(v=>v.index===u.index).length>1)u.index=null
+    return units.sort((a,b)=>a.pos-b.pos)
+  }
+
   // 用格挡盾牌的顶边定位，再按会心、闪避和破招图标复核间距，不依赖窗口或盘面位置。
   function locateStats(a,w,h){
     const purple=i=>Math.abs(a[i]-184)<32&&Math.abs(a[i+1]-166)<32&&a[i+2]>195
@@ -464,8 +553,11 @@ const CardScan = (() => {
       const special=cap!==null?tint>190:covered?['S','T'].includes(previous[p]):edge-mid>8
       const state=open?(special?'T':'O'):(special?'S':'L')
       board.push({state,covered,face})
-      if(cap!==null)seen.push(card(face,cap,p,false))
+      if(cap!==null)seen.push({...card(face,cap,p,false),actualStars:cardStars(face)})
     }
+    const units=boardUnits(board,previous)
+    // 头像局部白底有时会被当成卡片。仅在机位编号及覆盖范围确认后移除。
+    for(let i=seen.length-1;i>=0;i--)if(board[seen[i].place].covered)seen.splice(i,1)
     // 右侧卡槽横向固定，纵向跟随滚动条。检测白底横带，再核验下方品质条。
     for(let col=0;col<3;col++){
       const x=Math.round((1065+157.6*col))
@@ -500,7 +592,7 @@ const CardScan = (() => {
     }
     const onBoard=seen.filter(a=>!a.side).length
     if(board.filter(a=>a.covered).length>15||board.every(a=>a.state==='L'))throw Error('画面不完整，请使用芯盒全屏截图。')
-    return {board,seen,onBoard,budget:budget(c),box,preset,...trade}
+    return {board,seen,onBoard,budget:budget(c),box,preset,units,totalStars:totalStars(crop(c,40,30,94,39)),...trade}
   }
   // 版型仅决定底纹，解锁进度以截图或当前对局为准。
   function pattern(grid,layout){
@@ -537,5 +629,6 @@ const CardScan = (() => {
     if(!hits.length||hits[0].d>.065||hits[1]&&hits[1].d-hits[0].d<.025)return ''
     return hits[0].name
   }
-  return {analyze,buyTab,parsePT,icon,matchIcon,samples,badge,quality,diff,label,stitch,pattern,unit,unitStats,matchFace}
+  return {analyze,buyTab,parsePT,icon,matchIcon,samples,badge,quality,diff,label,stitch,pattern,unit,unitStats,matchFace,
+    cardStars,totalStars,boardUnits}
 })()

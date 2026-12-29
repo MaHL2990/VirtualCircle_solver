@@ -3,7 +3,8 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const {runInNewContext}=require('node:vm')
-const {pattern,stitch,unitStats,matchFace,quality,icon,badge,samples,matchIcon,buyTab,parsePT}=runInNewContext(
+const {pattern,stitch,unitStats,matchFace,quality,icon,badge,samples,matchIcon,buyTab,parsePT,
+  cardStars,totalStars,boardUnits}=runInNewContext(
   readFileSync('static/card-features.js','utf8')+'\n'+readFileSync('static/scan.js','utf8')+'\nCardScan')
 const db=require('./cards.v2.json')
 const cards=Object.fromEntries(Object.entries(db.cards).map(([id,c])=>[
@@ -137,4 +138,77 @@ test('商店总 PT 只取斜线后数字，商品价格独立识别，残缺文�
   }
   assert.equal(parsePT('120/243PT',false),null)
   assert.equal(parsePT('0PT',false),null)
+})
+
+// 构造点阵和星形的近似像素，避免提交游戏截图或要求测试环境安装浏览器。
+function raster(width=134,height=134){
+  const data=new Uint8ClampedArray(width*height*4)
+  function paint(x,y,w,h,rgb){
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)data.set([...rgb,255],(j*width+i)*4)
+  }
+  paint(0,0,width,height,[105,185,248])
+  function star(x){
+    for(const [j,w] of [2,4,6,14,12,10,8,8,6].entries())paint(x-w/2,110+j,w,1,[255,250,61])
+  }
+  function digit(x,y,size,n){
+    const shape={
+      0:'011110 110011 110111 110111 110011 111011 111011 110011 011110',
+      1:'00011 00111 11111 00011 00011 00011 00011 00011 00011',
+      2:'011110 110011 110011 000011 000110 001100 011000 110000 111111',
+      6:'001110 001100 011000 111110 110011 110011 110011 110011 011110',
+      9:'011110 110011 110011 110011 110011 011111 000110 001100 011100'
+    }[n]
+    const edge=t=>Math.round(t*size)
+    for(const [j,line] of shape.split(' ').entries())for(let i=0;i<line.length;i++){
+      if(line[i]==='1')paint(x+edge(i),y+edge(j),edge(i+1)-edge(i),edge(j+1)-edge(j),[51,52,55])
+    }
+  }
+  return {width,height,paint,digit,star,getContext:()=>({getImageData:()=>({data})})}
+}
+
+test('卡底小星逐个计数，带数字时只读星右侧，遮挡文字不退化成一星',()=>{
+  for(let n=1;n<=5;n++){
+    const face=raster()
+    for(let i=0;i<n;i++)face.star(Math.round(67+(i-(n-1)/2)*25))
+    assert.equal(cardStars(face),n)
+  }
+  const face=raster()
+  assert.equal(cardStars(face),null)
+  face.star(51)
+  assert.equal(cardStars(face),null)
+  face.digit(68,107,2.4,1)
+  assert.equal(cardStars(face),null)
+  face.digit(84,107,2.4,2)
+  assert.equal(cardStars(face),12)
+  face.paint(83,105,16,25,[42,42,42])
+  assert.equal(cardStars(face),null)
+  const single=raster()
+  single.star(59);single.digit(74,107,2.4,6)
+  assert.equal(cardStars(single),6)
+})
+
+test('芯盒顶部按独立点阵读取总星，残缺或空白返回未知',()=>{
+  const line=raster(94,39)
+  line.paint(0,0,94,39,[252,249,77])
+  assert.equal(totalStars(line),null)
+  line.digit(13,6,3,1);line.digit(36,6,3,6);line.digit(58,6,3,9)
+  assert.equal(totalStars(line),169)
+  line.paint(57,0,37,39,[252,249,77])
+  assert.equal(totalStars(line),null)
+})
+
+test('连片机体使用机位编号定位，遮挡格保留原底纹，读不清编号时不猜人选',()=>{
+  const board=Array.from({length:36},()=>({covered:false,face:raster(),state:'L'}))
+  for(const p of [7,8,9,10,13,14,15,16])board[p].covered=true
+  board[7].face.digit(13,5,5,0);board[7].face.digit(47,5,5,2)
+  board[9].face.digit(13,5,5,0);board[9].face.digit(47,5,5,1)
+  board[16].covered=false
+  const previous='L'.repeat(16)+'S'+'L'.repeat(19)
+  const result=()=>Array.from(boardUnits(board,previous),u=>({...u}))
+  assert.deepEqual(result(),[{pos:7,index:1},{pos:9,index:0}])
+  assert.equal(board[16].covered,true)
+  assert.equal(board[16].state,'T')
+  assert.equal(board[15].state,'O')
+  board[7].face=raster()
+  assert.deepEqual(result(),[{pos:7,index:null},{pos:9,index:0}])
 })

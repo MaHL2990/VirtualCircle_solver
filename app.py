@@ -11,6 +11,7 @@ from urllib.request import urlopen
 from flask import Flask, jsonify, request, send_file
 from rules import BOXES, CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus, VersionMismatch
 from solver import solve
+from board_review import review_board
 from card_db import CARD_PATH, DB_VERSION, DATABASE, compile_library, parse_json
 from trade import PRICES, SELL_PRICE
 
@@ -18,6 +19,8 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 app.json.ensure_ascii = False
 lock = threading.Lock()
+# 本机同一时间只运行一次搜索。仅提供当前请求的阶段与标量，不保存局面。
+search_state = {}
 
 
 @app.get("/")
@@ -64,6 +67,24 @@ def card_library():
         return jsonify(error=str(exc) if not str(exc).isascii() else "卡库数据格式无效"), 400
 
 
+@app.post("/review")
+def review():
+    if not request.is_json:
+        return jsonify(error="请使用 JSON 输入"), 400
+    try:
+        return jsonify(review_board(parse_json(request.get_data())))
+    except VersionMismatch as exc:
+        return jsonify(error=str(exc)), 409
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        message = str(exc) if isinstance(exc, ValueError) and not str(exc).isascii() else "请核对实盘输入"
+        return jsonify(error=message), 400
+
+
+@app.get("/progress/<uuid:token>")
+def search_progress(token):
+    return jsonify(search_state.get(str(token), {})), 200, {"Cache-Control": "no-store"}
+
+
 @app.post("/solve")
 def optimize():
     if not request.is_json:
@@ -71,8 +92,10 @@ def optimize():
     raw = request.get_data()
     if not lock.acquire(blocking=False):
         return jsonify(error="上次搜索仍在进行，请稍候"), 409
+    token = request.headers.get("X-Search-Id")
     try:
-        return jsonify(solve(parse_json(raw)))
+        progress = (lambda state: search_state.update({token: state})) if token else None
+        return jsonify(solve(parse_json(raw), progress=progress))
     except VersionMismatch as exc:
         return jsonify(error=str(exc)), 409
     except (ValueError, KeyError, TypeError, IndexError) as exc:
@@ -86,6 +109,7 @@ def optimize():
         app.logger.exception("Solver failure")
         return jsonify(error="求解结果未通过校验，请查看终端"), 500
     finally:
+        search_state.pop(token, None)
         lock.release()
 
 

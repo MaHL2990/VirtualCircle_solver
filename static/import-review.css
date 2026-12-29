@@ -1,0 +1,38 @@
+/* 芯盒导入预览的副本等级、上限与感知核对。 */
+#scanDialog:not(.unit){width:min(1020px,96vw)}
+#scanPatternHint,#scanLevelHint,#mergeHint{margin-top:6px}
+#scanLevelHint{font-size:12px;color:#55458b;margin-bottom:6px}
+#scanGrid button.hasCard span{bottom:auto;top:0;border-radius:0 0 4px 0}
+#reviewCards{scrollbar-gutter:stable}
+#scanDialog .scanSense{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:8px}
+#scanDialog .scanSense label{font-size:14px;font-weight:600;color:inherit}
+#scanTeamSense{width:84px;margin:0}
+#scanTeamSense:invalid{background:#fff1ca;border-color:#dfa839}
+#scanSenseHint{flex:1 1 140px;color:var(--muted);font-size:12px}
+#scanCards>div{padding:6px 4px;gap:4px 6px}
+#scanCards small{white-space:pre-line;line-height:1.45}
+#scanCards .copyLevels{grid-column:2/-1;display:flex;gap:4px 8px;flex-wrap:wrap}
+#scanCards .copyLevels:empty{display:none}
+#scanCards .copyLevels label{display:flex;align-items:center;gap:6px;padding:3px 6px;background:#f3f4fb;border-radius:7px;color:#3b415c;font-weight:600}
+#scanCards .copyLevels select{width:66px;font-size:13px;padding:3px 2px;background:white}
+#scanCards .copyLevels span{font-weight:400;color:var(--muted)}
+#scanCards .copyLevels .manual{color:#5131b8}
+#scanCards .copyLevels .kept{color:#925106}
+#scanDialog .scanList input[type=number]{margin:0;padding:5px 4px}
+#applyAndReview{padding:8px 15px;background:#efeaff;border-color:#cdc3fe;color:#5030b5}
+#applyAndReview:hover:not(:disabled){background:#e4dcff}
+@media(max-width:850px){
+  #scanDialog:not(.unit){width:min(615px,96vw)}
+  #scanCards>div{grid-template-columns:36px minmax(80px,1fr) 72px 48px}
+  #scanCards small{display:block;white-space:normal;grid-column:3/-1;grid-row:2;text-align:right;padding-right:4px}
+  #scanCards .copyLevels{grid-column:1/-1;grid-row:3}
+  #applyScan,#applyAndReview{padding:7px 11px}
+}
+@media(max-width:540px){
+  #scanDialog .scanFooter label{font-size:12px}
+  #applyScan,#applyAndReview{flex:1 0 40%;margin:0}
+  #scanDialog .scanList>div{grid-template-columns:32px minmax(0,1fr) 68px 42px;gap:4px}
+  #scanDialog .scanList canvas{width:32px}
+  #scanDialog .scanList input{font-size:13px;padding-inline:3px}
+  #scanCards small{grid-row:2;grid-column:1/-1;text-align:left;padding-left:2px}
+}

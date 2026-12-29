@@ -5,7 +5,8 @@ const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
 const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。'}
 // 自定义卡库反复编辑时复用同一存档位置，记录完整版本，避免每次保存都多留一份对局。
 const gameKey=v=>'xuhuan.v2.'+v.replace(/\+.*/, '+custom')
-const gameRecord=(game,v)=>JSON.stringify({d:game,dbVersion:v,example,defaultSeconds:data.sample.seconds})
+const gameRecord=(game,v)=>JSON.stringify({d:game,dbVersion:v,example,defaultSeconds:data.sample.seconds,
+  snapshot:BoardReview.snapshot(game)})
 const coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
 const fresh=()=>({logic:0,will:0,sense:0,base:[0,0,0,0],attack:40,pressure:400,highest:''})
 let data,d,r,brush='O',editing=true,example=true,version=0,cache={}
@@ -75,6 +76,7 @@ function senseHint(result){
 }
 function changed(clear=true){
   version++;r=null;editing=true
+  $('searchProgress').hidden=true
   if(clear)cache={}
   $('report').innerHTML='';$('detail').textContent=''
   $('explain').textContent=desc[d.mode]
@@ -344,16 +346,20 @@ function report(){
   $('boxRule').textContent=boxInfo(r.people.length,r.total)
   const v=r.values[d.mode],b=r.bonus
   $('logic').textContent=r.logic
+  const method=r.method==='small'?'小盘精确搜索':r.method==='bound'?'达到上界':
+    r.timing?.calls?'CP-SAT '+r.timing.workers+' 线程':'启发式试摆'
+  const proof=r.provenMetrics&&!r.optimal?'  ·  已证明 '+r.provenMetrics.length+'/5 项基准':''
   status(r.reused?'沿用其他目标找到的高星摆法，点击计算可继续搜索总星。':
     (r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+(r.parts?'':'  ·  目标值 '+v)+
-    (window.solveInBrowser?(r.timing?.calls?'  ·  CP-SAT '+r.timing.workers+' 线程':r.optimal?'  ·  达到上界':'  ·  启发式试摆'):''))
+    (!r.optimal&&r.bound!=null?'  ·  上界 '+r.bound:'')+proof+'  ·  '+method)
   const lines=[ShopUI.report(r.trade),'<section>']
   if(r.parts){
     lines.push('<h2>综合评分 <span>'+v.toFixed(2)+' / 100</span></h2><div class="scores">')
     for(const [k,label] of Object.entries(scoreLabels)){
       const unit=['attack','pressure'].includes(k)?1000:1
       const peak=r.reference[k]/unit
-      lines.push('<div title="本次最高 '+peak+'">'+label+'<b>'+r.parts[k].toFixed(2)+'<small> / '+data.weights[k]+'</small></b></div>')
+      const proven=r.optimal||r.provenMetrics?.includes(k)
+      lines.push('<div title="本次最高 '+peak+(proven?'，已证最优':'，限时基准')+'">'+label+'<b>'+r.parts[k].toFixed(2)+'<small> / '+data.weights[k]+'</small></b></div>')
     }
     lines.push('</div>')
     $('title').textContent='推荐摆放 · '+r.total+' ★ · '+v.toFixed(2)+' 分'
@@ -375,6 +381,42 @@ function report(){
   $('legend').textContent+='　·　'+(r.unlock.length?'解锁顺序　'+r.unlock.map(coord).join(' → '):'无需开格')
   $('detail').textContent=''
 }
+function trackSearch(ticket){
+  const root=$('searchProgress'),bar=root.querySelector('progress'),label=root.querySelector('span')
+  const began=performance.now(),budget=d.seconds,token=window.crypto?.randomUUID?.()
+  const phases={small:'检查小盘规模',seed:'试摆与换卡',model:'建立约束',primary:'寻找更优摆法',
+    mix:'优化综合评分',expense:'同分方案比较交易开销'}
+  let busy=false,finished=false
+  function update(info){
+    if(finished||ticket!==version||!info.phase)return
+    const {phase,value,bound,stars}=info
+    const text=[phases[phase]||'求分项基准 · '+scoreLabels[phase]]
+    if(value!=null){
+      const scale=phase==='mix'?10000:['attack','pressure'].includes(phase)?1000:1
+      const format=n=>phase==='mix'?(n/scale).toFixed(2)+' 分':String(n/scale)
+      text.push('当前 '+format(value))
+      if(bound!=null&&phase!=='mix')text.push('上界 '+format(bound))
+    }
+    if(stars!=null&&(phase!=='primary'||d.mode!=='star'))text.push(stars+'★')
+    status(text.join('  ·  '))
+  }
+  async function tick(){
+    if(ticket!==version||finished)return
+    const elapsed=(performance.now()-began)/1000
+    root.hidden=false
+    bar.max=budget;bar.value=Math.min(budget,elapsed)
+    label.textContent='已用 '+elapsed.toFixed(1)+' 秒 · 搜索预算 '+budget+' 秒'
+    if(!window.solveInBrowser&&token&&!busy){
+      busy=true
+      try{
+        const res=await fetch('/progress/'+token,{cache:'no-store'})
+        if(res.ok)update(await res.json())
+      }catch{}finally{busy=false}
+    }
+  }
+  const timer=setInterval(tick,450)
+  return {token,update,stop(){finished=true;clearInterval(timer);root.hidden=true}}
+}
 async function run(){
   if(!ShopUI.valid())return
   if(!$('teamSense').reportValidity()){
@@ -391,6 +433,7 @@ async function run(){
     }
   }
   const ticket=version
+  const progress=trackSearch(ticket)
   $('solve').disabled=true;$('solve').textContent='正在计算…'
   status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
@@ -400,9 +443,11 @@ async function run(){
     if(window.solveInBrowser){
       result=await window.solveInBrowser(input,threads=>{
         if(version===ticket)status((threads?'浏览器 CP-SAT · '+threads+' 线程':'CP-SAT 不可用，正在试摆')+' · 搜索预算 '+d.seconds+' 秒')
-      })
+      },progress.update)
     }else{
-      const response=await fetch('/solve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)})
+      const headers={'Content-Type':'application/json'}
+      if(progress.token)headers['X-Search-Id']=progress.token
+      const response=await fetch('/solve',{method:'POST',headers,body:JSON.stringify(input)})
       result=await response.json()
       if(!response.ok&&!result.error)throw Error('Solver request failed')
     }
@@ -413,7 +458,7 @@ async function run(){
     console.error('Calculation failed',err)
     if(ticket===version)status(window.solveInBrowser?'浏览器计算失败，请刷新后重试或使用本机版。':'无法连接计算服务，请确认启动窗口仍在运行。',true)
   }
-  finally{$('solve').disabled=false;$('solve').textContent='计算推荐摆法'}
+  finally{progress.stop();$('solve').disabled=false;$('solve').textContent='计算推荐摆法'}
 }
 function catalogLevels(db){
   const levels=new Map(Object.keys(db.cards).map(name=>[name,[]]))
@@ -553,10 +598,12 @@ async function init(){
     d.budget-=r.unlock.length;form()
   }
   $('solve').onclick=run
+  $('reviewBoard').disabled=false
+  $('reviewBoard').onclick=BoardReview.open
   $('demo').onclick=()=>{if(confirm('用演示配置替换当前对局？')){d=structuredClone(data.sample);example=true;form()}}
   $('reset').onclick=()=>{
     if(!confirm('清空机体、持卡和商店，重置 PT 与卖卡设置，保留芯盒和解锁状态？'))return
-    d.people=[fresh()];d.stock={};d.count=1;d.required=[];delete d.teamSense
+    d={...d,people:[fresh()],stock:{},count:1,required:[]};delete d.teamSense
     d.shop={};d.pt=0;d.allowSell=false;delete d.prices
     $('shopChoose').value='';$('choose').value=''
     example=false;form()
@@ -567,6 +614,7 @@ async function init(){
          &&Object.keys(stored.d.shop??{}).every(k=>Object.hasOwn(data.variants,k))
          &&stored.d.required.every(k=>data.cards[k]?.trait)){
       d=stored.d
+      BoardReview.restore(d,stored.snapshot)
       d.grid=restoreGrid(d.box,d.grid)
       d.seconds=restoreBudget(stored,data.sample.seconds)
       example=stored.example

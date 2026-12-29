@@ -143,6 +143,10 @@ class CpModel:
         self.hints["vars"].append(var.index)
         self.hints["values"].append(value)
 
+    def clear_hints(self):
+        self.cached = None
+        self.hints = dict(vars=[], values=[])
+
     def maximize(self, expr):
         self.objective = dict(linear(-expr).proto(), scalingFactor=-1)
 

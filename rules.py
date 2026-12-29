@@ -8,7 +8,7 @@ from card_db import (
     DEFAULT_LIBRARY, active_library, compile_library,
 )
 from card_lang import BINARY, MAX_TEAM_SENSE
-from trade import settle, validate_trade
+from trade import settle, star_cap, validate_trade
 
 TYPES = ["破招", "格挡", "会心", "闪避"]
 CELLS = range(36)
@@ -416,7 +416,7 @@ def score(d, units, placed, extra):
         card = variants[code]
         name = card["name"]
         raw = sum(sources[p].values())
-        cap = d["stock"][code][1] if code in d["stock"] else card["cap"]
+        cap = star_cap(d["stock"], code)
         star = min(raw, cap)
         active = bool(card["trait"] and d["grid"][p] in "TS")
         if active:

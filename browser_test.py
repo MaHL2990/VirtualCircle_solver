@@ -122,6 +122,25 @@ def query(page, d):
     }""", d)
 
 
+def check_review(page):
+    # 在单独的页面调用真实校验 Worker，按棋盘修正一个差两星的副本。
+    original = page.evaluate("JSON.stringify(d)")
+    page.click("#reviewBoard")
+    page.locator("#brGrid button").nth(2).click()
+    name = page.locator("#brRows .cardSearch")
+    name.fill("记仇")
+    name.press("Enter")
+    page.wait_for_function("document.querySelector('#brTotal').textContent.endsWith('★')")
+    amount = int(page.inner_text(".brValue").rstrip("★"))
+    page.fill('#brRows input[type="number"]', str(amount + 2))
+    page.wait_for_function("document.querySelector('#brDelta').textContent==='-2'")
+    page.select_option('#brRows select[aria-label$="等级"]', "记仇@3")
+    page.wait_for_function("document.querySelector('#brDelta').textContent==='0'")
+    assert not page.locator(".brMismatch").count()
+    page.click("#brDone")
+    assert original == page.evaluate("JSON.stringify(d)")
+
+
 def compare(url, channel):
     inputs = dict(cases())
     rows = {}
@@ -136,6 +155,7 @@ def compare(url, channel):
         browser = pw.chromium.launch(channel=channel)
         for isolated in (True, False):
             page = open_page(browser, url, isolated)
+            check_review(page)
             page.fill("#teamSense", "1382")
             assert "全队 1382" in page.inner_text("#senseHint")
             page.fill("#teamSense", "")
@@ -170,7 +190,16 @@ def compare(url, channel):
                         assert r["trade"] == rows[name][0]["trade"]
                         assert r["trade"]["cost"] == 120 and r["trade"]["balance"] == 0
                         expected_calls += 1
-                    assert r["timing"]["calls"] == expected_calls
+                    # 达到上界可提前返回；综合模式已证最优的基准无需重复搜索。
+                    calls = r["timing"]["calls"]
+                    if r["method"] == "bound":
+                        assert calls == 0 and r["optimal"] and r["bound"] == r["values"][d["mode"]]
+                    else:
+                        stages = r["timing"]["stages"]
+                        assert len(stages) == calls and 1 <= calls <= expected_calls
+                        assert any(s["phase"] == ("mix" if d["mode"] == "mix" else "primary") for s in stages)
+                        if d.get("shop"):
+                            assert stages[-1]["phase"] == "expense"
                 native = rows[name][0]
                 if name != "demo" or (r["optimal"] and native["optimal"]):
                     assert r["optimal"] and native["optimal"], name

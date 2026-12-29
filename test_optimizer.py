@@ -5,6 +5,7 @@ from random import Random
 
 from rules import BOXES, WEIGHTS, rating, CARDS, VARIANTS, SAMPLE, OBSERVED, box_bonus, order, score, BLOCK
 from solver import seed, solve, solve_browser, upper_stars
+from star_bounds import metric_bounds
 from app import app
 
 
@@ -206,6 +207,7 @@ class TestOptimizer(unittest.TestCase):
 
     def test_bounds(self):
         rng = Random(19)
+        stats = Random(37)
         for turn in range(300):
             n = 1 + turn % 3
             units = dict(enumerate([7, 10, 25][:n]))
@@ -224,6 +226,17 @@ class TestOptimizer(unittest.TestCase):
                 for i in range(n)
             ]
             self.assertLessEqual(score(d, units, layout, [])["total"], upper_stars(d))
+            # 以完全相同的布局检验固定人数和自动人数两种上界，覆盖不同拼点、面板和特性。
+            d["grid"] = "".join(stats.choice("OT") for _ in range(36))
+            for a in d["people"]:
+                a.update(base=[stats.randrange(999) for _ in range(4)],
+                         attack=stats.randrange(900), pressure=stats.randrange(8000))
+            result = score(d, units, layout, [])
+            for count in (n, 0):
+                settings = dict(d, count=count)
+                bounds, _, _ = metric_bounds(settings, d["stock"], len(names), upper_stars(settings))
+                for key, value in (result["values"] | result["metrics"]).items():
+                    self.assertLessEqual(value, bounds[key], (turn, count, key))
 
     def test_three(self):
         d = game(range(36), {"贴贴": [1, 25], "年功序列": [1, 20]}, count=3, box="村好剑")

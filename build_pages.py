@@ -34,11 +34,12 @@ def build():
     (site / "static").mkdir(exist_ok=True)
     shutil.copyfile(CARD_PATH, site / "cards.v2.json")
     for name in ("rules.py", "solver.py", "cp_model_wasm.py", "card_lang.py", "card_db.py",
-                 "star_bounds.py", "trade.py", "card_cp.py", "cards.schema.json", "LICENSE"):
+                 "star_bounds.py", "trade.py", "board_review.py", "card_cp.py", "cards.schema.json", "LICENSE"):
         shutil.copyfile(name, site / name)
     for name in ("style.css", "shop.css", "shop.js", "ui.js", "card-picker.js", "card-features.js",
                  "card-editor.css", "card-editor.js", "card-art.js", "card-art.css", "card-icons.json",
-                 "rule-picker.js", "rule-picker.css", "scan.js", "import.js", "pages.js", "worker.js"):
+                 "rule-picker.js", "rule-picker.css", "scan.js", "import.js", "pages.js", "worker.js",
+                 "board-review.js", "board-review.css", "import-review.css"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
     shutil.copyfile("static/isolation.js", site / "isolation.js")
     data = dict(dbVersion=DB_VERSION, library=DATABASE, prices=PRICES, sellPrice=SELL_PRICE,

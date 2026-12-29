@@ -46,6 +46,15 @@ def spending_limit(d):
     return pt
 
 
+def star_cap(stock, code):
+    """库存有同名其他等级时，商店新副本沿用该卡的手动上限。"""
+    if code in stock:
+        return stock[code][1]
+    variants = active_library.get().variants
+    card = variants[code]
+    return next((cap for k, (_, cap) in stock.items() if variants[k]["id"] == card["id"]), card["cap"])
+
+
 def available_stock(d):
     """建模和上界用的候选池。只排除单独买也买不起的副本，组合预算在模型里约束。"""
     if not d.get("shop"):
@@ -53,12 +62,12 @@ def available_stock(d):
     pool = d["stock"].copy()
     limit = spending_limit(d)
     for code, n in d["shop"].items():
-        held, cap = pool.get(code, (0, active_library.get().variants[code]["cap"]))
+        held = pool.get(code, (0,))[0]
         # 买同一等级的额外副本，必须先用尽该等级持卡。
         cash = limit - (held * SELL_PRICE if d.get("allowSell") else 0)
         extra = min(n, cash // price(d, code), 32 - held)
         if extra:
-            pool[code] = [held + extra, cap]
+            pool[code] = [held + extra, star_cap(d["stock"], code)]
     return pool
 
 

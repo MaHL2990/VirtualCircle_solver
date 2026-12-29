@@ -5,7 +5,7 @@ let python,cp
 async function init(){
   const py=await loadPyodide({indexURL:new URL('../runtime/',self.location.href).href,stdLibURL})
   await Promise.all(['rules.py','solver.py','trade.py','card_lang.py','card_db.py','card_cp.py',
-    'star_bounds.py','cards.schema.json','cards.v2.json'].map(async name=>{
+    'star_bounds.py','board_review.py','cards.schema.json','cards.v2.json'].map(async name=>{
     const response=await fetch('../'+name,{cache:'no-cache'})
     if(!response.ok)throw Error('Cannot load '+name)
     py.FS.writeFile(name,new Uint8Array(await response.arrayBuffer()))
@@ -14,7 +14,18 @@ async function init(){
 import json
 from card_db import compile_library, parse_json
 from solver import solve_shared, solve_browser
+from board_review import review_board
 from pyodide.ffi import JsException
+
+def review_layout(payload):
+    try:
+        return json.dumps(review_board(parse_json(payload)))
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        return json.dumps({"error": str(exc) if isinstance(exc, ValueError) else "请核对实盘输入"})
+
+def report_progress(state):
+    from js import sendProgress
+    sendProgress(json.dumps(state))
 
 def validate_library(payload):
     try:
@@ -27,7 +38,7 @@ async def calculate(payload, threads):
         d = parse_json(payload)
         if threads:
             import cp_model_wasm
-            result = await solve_shared(d, cp_model_wasm, threads)
+            result = await solve_shared(d, cp_model_wasm, threads, progress=report_progress)
         else:
             result = solve_browser(d)
         return json.dumps(result)
@@ -57,12 +68,13 @@ self.solveCp=async(model,numWorkers,maxTimeInSeconds,cpModelPresolve)=>{
     wall:r.wallTime??0,info:r.solutionInfo??''}
 }
 
-self.onmessage=async({data:{input,threads,validate}})=>{
+self.sendProgress=state=>self.postMessage({progress:JSON.parse(state)})
+self.onmessage=async({data:{input,threads,validate,review}})=>{
   try{
     python??=await init()
     if(validate){
       python.globals.set('payload',JSON.stringify(input)??'null')
-      self.postMessage(JSON.parse(python.runPython('validate_library(payload)')))
+      self.postMessage(JSON.parse(python.runPython(review?'review_layout(payload)':'validate_library(payload)')))
       return
     }
     self.postMessage('ready')
