@@ -23,7 +23,7 @@ def _review(d, payload, variants):
     check(isinstance(d.get("people"), list) and all(isinstance(a, dict) for a in d["people"]),
           "请先填写候选机体属性")
     # 实盘可以不符合寻优时设定的目标、技能、必激活和购买限制。
-    game = dict(d, count=len(team), required=[], mode="star", budget=0, shop={},
+    game = dict(d, count=len(team), required=[], mode="star", budget=0, shop={}, strategy={},
                 people=[dict(a, highest="") for a in d["people"]])
     check(isinstance(game.get("stock"), dict), "库存无效")
     validate(game)

@@ -39,7 +39,8 @@ def build():
     for name in ("style.css", "shop.css", "shop.js", "ui.js", "card-picker.js", "card-features.js",
                  "card-editor.css", "card-editor.js", "card-art.js", "card-art.css", "card-icons.json",
                  "rule-picker.js", "rule-picker.css", "scan.js", "import.js", "pages.js", "worker.js",
-                 "board-review.js", "board-review.css", "import-review.css"):
+                 "board-review.js", "board-review.css", "import-review.css",
+                 "desk.css", "roster.js", "desk.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
     shutil.copyfile("static/isolation.js", site / "isolation.js")
     data = dict(dbVersion=DB_VERSION, library=DATABASE, prices=PRICES, sellPrice=SELL_PRICE,

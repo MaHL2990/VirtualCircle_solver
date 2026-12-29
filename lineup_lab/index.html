@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>虚环 · 配队实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152e36;background:#f3f5f4;font:14px/1.6 "Microsoft YaHei UI",sans-serif;--ink:#0f665e;--line:#dce5e0}
+main{max-width:1320px;margin:auto;padding:24px}header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:20px}h1,h2,h3,p{margin:0}h1{letter-spacing:1px;font-size:26px}h2{font-size:17px}h3{font-size:15px}
+small,.muted{color:#536c71;font-size:12px}.tag{background:#dff3e9;color:#136452;padding:3px 9px;border-radius:4px;font-size:12px}
+.layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:18px;align-items:start}section{padding:18px 20px;background:white;border:1px solid var(--line);border-radius:12px;margin-bottom:15px}section>*+*{margin-top:12px}
+button,input,select{font:inherit;color:inherit;border:1px solid #c6d6d2;border-radius:6px;background:white;padding:6px 8px}button{cursor:pointer}button:hover,summary:hover{color:var(--ink);background:#edf8f3}button.run{background:#0d6660;color:white;border-color:#0d6660;font-weight:bold;padding:8px 16px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.grid input,.grid select{display:block;width:100%}label{font-size:13px}input[type=checkbox]{accent-color:var(--ink)}input[type=number]{max-width:100%}
+summary{cursor:pointer;font-weight:bold}details{border-top:1px solid var(--line);padding:9px 0}details>*+*{margin-top:10px}.roster{max-height:450px;overflow:auto}.roster>details{margin:0}#version{overflow-wrap:anywhere}#lead{background:#113e42;color:#fff;padding:21px 23px;border:0}#lead .muted{color:#bce1da}#best{font-size:21px;line-height:1.5;font-weight:bold}#learning{border-top:1px solid #3b6466;padding-top:12px}#error{color:#9c3e18;font-weight:bold}
+.scroll{overflow:auto}table{font-size:13px;width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}th,td{padding:9px 8px;border-bottom:1px solid var(--line)}th{color:#526860;background:#f4f7f5}td:first-child,th:first-child{text-align:left}td:first-child{white-space:normal;min-width:175px}td small{display:block}tbody tr:first-child{background:#eff9f4}#ranks tr{cursor:pointer}#ranks tr:hover{background:#e8f4f2}#stats{display:flex;gap:16px;flex-wrap:wrap}#stats b{font-size:18px;display:block}#lookup{max-width:100%}.entry{padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.off{color:#758181}.slot{display:grid;grid-template-columns:1fr 90px;gap:10px}.slot input,.slot select{width:100%;min-width:0}#effect{background:#f3f8f6;padding:10px 12px;overflow-wrap:anywhere}
+@media(max-width:860px){main{padding:12px}.layout{display:block}section{padding:15px}.roster{max-height:250px}.grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+<main>
+<header><div><h1>虚环 · 配队实验室</h1><p class="muted" id="version"></p></div><span class="tag">本地计算　·　条件配队</span></header>
+<div class="layout"><aside>
+<section><h2>实验条件</h2>
+<div class="grid"><label>上阵人数<select id="size"><option>3</option><option>2</option><option>1</option></select></label><label>芯盒总星<input id="stars" type="number" min="0" max="9999" value="169"></label></div>
+<div class="grid"><label>输出权重<input id="w0" type="number" min="0" max="100" value="30"></label><label>生存权重<input id="w1" type="number" min="0" max="100" value="30"></label><label>四维权重<input id="w2" type="number" min="0" max="100" value="25"></label><label>短板权重<input id="w3" type="number" min="0" max="100" value="15"></label></div>
+<div class="row"><button data-w="30,30,25,15">均衡</button><button data-w="65,10,20,5">输出</button><button data-w="10,65,10,15">生存</button></div>
+<label>Q 学习轮数　<input id="episodes" type="number" min="1" max="200000" value="5000" style="width:108px"></label>
+<div class="row"><button class="run" id="solve">计算并比较</button><button id="reset">恢复默认</button></div>
+<p class="muted">默认同面板对照，未载入你的实战阵容。输入数据只在当前页面内使用。刷新会恢复默认。</p>
+</section>
+<section><h2>选手与可选风格</h2><p class="muted">展开选手可修改意志与基础面板。请填未计入风格成长的数值，避免重复加成。</p>
+<div class="row"><button id="all">全选</button><button id="none">清空</button></div>
+<div class="roster" id="pool"></div></section>
+</aside><article>
+<section id="lead"><div class="row"><span id="count" class="muted"></span></div><div id="best"></div><div id="stats"></div><div id="learning"></div></section>
+<section><div class="row"><h2>配队对照</h2><span class="muted">点一行查看成员间的增益</span><select id="range" aria-label="显示范围"><option value="10">前 10 组</option><option value="0">所有并列第一</option><option value="50">前 50 组</option><option value="all">全部组合</option></select></div>
+<p id="error" role="alert"></p><div class="scroll"><table><thead><tr><th>选手与风格</th><th>输出</th><th>生存</th><th>四维均值</th><th>最弱项</th><th>队友增分</th><th>指数</th></tr></thead><tbody id="ranks"></tbody></table></div>
+<div id="effect"></div>
+<details><summary>评分如何计算</summary>
+<p>比较同一时刻的面板。输出取成员（攻击＋固定攻击）×（1＋攻击加成）×（1＋增伤）的均值。生存取成员（抗压＋固定抗压）÷（1－驻场减伤）的均值，假设各人分别驻场。四维各取队内最高值，再求均值与最小值。</p>
+<p>四项以 300、5000、400、400 为参照，按所选权重求相对值的加权平均再乘 100。队友增分用同一阵容关闭跨角色加成后做差，已包含在指数内。上述参照值、权重和折算方式均为实验假设，指数可以超过 100。</p>
+<p>同选手不可重复，不区分站位。枚举遍历全部入选组合。Q 学习从空队开始逐人选择，只在组队完成时得到同一指数作为奖励。每次重新学习，固定随机种子 73，探索率 75%。穷举只用于对照。</p>
+<p>这里只算意志解锁的直接属性和下方手设的状态。未计入完整技能时序、换位、治疗、对手行动、隐藏卡和随机判定。指数不代表实际胜率。</p>
+</details>
+</section>
+<section><h2>角色库与条件增益</h2><div class="row"><select id="lookup" aria-label="查看战斗风格"></select><button id="example">加载状态示例</button><button id="zero">状态清零</button></div>
+<div class="muted">按选手此时持有的状态计算，默认零层。示例只给四个风格预设层数，用于比较条件变化。状态版本互斥，不判断能否同时达成。技能参数和事件仅供核对。</div>
+<p id="active"></p><div id="tokens"></div><div id="entries"></div>
+</section>
+</article></div></main>
+<script>
+/*MODEL*/
+const db=/*DATA*/
+const $=id=>document.getElementById(id)
+const lab=TeamLab, base={}, stacks={}, inputs=[], groups=new Map()
+const fmt=x=>Number(x.toFixed(3)).toLocaleString('zh-CN',{maximumFractionDigits:3})
+function node(parent,tag,text,cls) {
+  const e=document.createElement(tag)
+  if(text!==undefined)e.textContent=text
+  if(cls)e.className=cls
+  parent.append(e);return e
+}
+function field(parent,title,v,cb,max=999999) {
+  const e=node(node(parent,'label',title),'input')
+  Object.assign(e,{type:'number',value:v,min:0,max,required:true})
+  e.oninput=()=>{cb(e.valueAsNumber);dirty()}
+  return e
+}
+function dirty(){
+  $('count').textContent='参数已变动，请重新计算'
+  $('best').textContent='等待计算'
+  for(const id of ['stats','learning','ranks','effect','error'])$(id).replaceChildren()
+}
+function desc(s){return s.name+' · '+(s.title||'未命名 #'+s.style)}
+for(const s of db.entries){
+  if(!groups.has(s.id))groups.set(s.id,[])
+  groups.get(s.id).push(s)
+  node($('lookup'),'option',desc(s)).value=lab.key(s)
+}
+$('version').textContent=db.label+'　/　'+groups.size+' 名选手　'+db.entries.filter(s=>s.title).length+' 种已命名风格　/　'+db.version.slice(0,10)
+for(const [id,list] of groups){
+  const b=base[id]=lab.defaults()
+  const d=node($('pool'),'details')
+  node(d,'summary',list[0].name+' · '+list[0].body)
+  const row=node(d,'div',undefined,'row')
+  for(const s of list) {
+    const label=node(row,'label'), c=node(label,'input')
+    Object.assign(c,{type:'checkbox',value:lab.key(s),checked:!!s.title,disabled:!s.title,onchange:dirty})
+    inputs.push(c);label.append(s.title||'待核对')
+  }
+  const grid=node(d,'div',undefined,'grid')
+  for(const [k,label] of [['will','意志'],['atk','攻击'],['hp','抗压']])field(grid,label,b[k],v=>b[k]=v)
+  ;['闪避','格挡','会心','破招'].forEach((t,i)=>field(grid,t,b.four[i],v=>b.four[i]=v))
+  d.ontoggle=()=>{if(d.open){$('lookup').value=lab.key(list[0]);show()}}
+}
+function labelNum(n) {
+  const pct=[8,20,22,25].includes(n.Type)
+  return (db.labels[n.Type]||'属性 '+n.Type)+' '+(n.Value<0?'':'+')+fmt(n.Value*(pct?100:1))+(pct?'%':'')
+}
+function show(){
+  const sel=$('lookup').value, s=db.entries.find(x=>lab.key(x)===sel)
+  const block=$('tokens'), details=$('entries')
+  block.replaceChildren();details.replaceChildren()
+  for(const id of s.tokens) {
+    const rows=db.tokens.filter(t=>t.Type===id)
+    if(!rows.length){node(block,'p','状态 '+id+' 缺少定义');continue}
+    const stack=stacks[sel+'/'+id]??={state:rows[0].State,count:0}
+    const t=rows.find(a=>a.State===stack.state)
+    const line=node(block,'div',undefined,'slot')
+    const picker=node(node(line,'label','状态版本'),'select')
+    for(const r of rows)node(picker,'option',r.Name+' · '+r.State).value=r.State
+    picker.value=t.State
+    picker.onchange=()=>{stack.state=+picker.value;stack.count=0;show();dirty()}
+    const supported=t.num.length && [0,1].includes(t.Target) && t.num.every(n=>[1,2,3,4,5,7,8,20,22,25].includes(n.Type))
+    field(line,'层数',stack.count,n=>stack.count=n,t.Max<0?999:t.Max).disabled=!supported
+    node(block,'p',(t.Target===1?'全队':'自身')+' · '+(t.num.map(labelNum).join('，')||'无直接属性')+(supported?' / 层，最多 '+t.Max+' 层':' · 未计分'),'muted')
+  }
+  node(details,'p',s.title?'当前意志 '+base[s.id].will+'　已达门槛 '+s.growth.filter(g=>g.will<=base[s.id].will).length+' / '+s.growth.length:'缺少风格定义，仅供查阅','tag')
+  for(const g of s.growth) {
+    const el=node(details,g.skill?'details':'div',undefined,'entry'+(g.will>base[s.id].will?' off':''))
+    const title=g.will+' 意志　'+g.name+(g.nums.length?'　'+(g.others?'其他队员':'自身')+' · '+g.nums.map(labelNum).join('，')+(g.interval?' / 每 '+g.interval+' 星':''):'')
+    node(el,g.skill?'summary':'span',title)
+    if(!g.skill)continue
+    node(el,'div','成长 '+g.id+'　被动 '+g.skill+' Lv.'+g.level+'　效果图 '+g.graph+(g.unknown?'　含未识别节点':''),'muted')
+    if(g.events.length)node(el,'div','关联事件　'+g.events.join(' · '))
+    for(const [k,v] of g.args)node(el,'div',k+'　'+(typeof v==='number'?Number(v.toFixed(7)):JSON.stringify(v)),'muted')
+  }
+}
+function solve(){
+  dirty()
+  try{
+    for(const el of document.querySelectorAll('input[type=number]'))if(!el.disabled&&(!el.value||!el.checkValidity()))throw Error('请检查输入数值、整数限制和状态层数')
+    const weights=[0,1,2,3].map(i=>+$('w'+i).value)
+    const choices=lab.prepare(db,{allowed:new Set(inputs.filter(c=>c.checked).map(c=>c.value)),base,stacks,stars:+$('stars').value})
+    const env=lab.space(choices,+$('size').value)
+    const rl=lab.learn(env,weights,+$('episodes').value)
+    const rows=lab.exact(env,weights), first=rows[0]
+    const ties=rows.filter(x=>Math.abs(x.score-first.score)<1e-8).length
+    const names=team=>team.map(a=>desc(a.s)).join('　/　')
+    $('count').textContent='穷举 '+rows.length+' 组　·　最高指数 '+fmt(first.score)+'　·　并列 '+ties+' 组'
+    $('best').textContent=names(first.team)
+    first.metrics.forEach((x,i)=>node(node($('stats'),'div',['输出','生存','四维均值','最弱项'][i]),'b',fmt(x)))
+    $('learning').textContent='Q 学习　'+fmt(rl.score)+'　与穷举相差 '+fmt(first.score-rl.score)+' 分　·　探索 '+rl.visited+' 组'
+    node($('learning'),'div',names(rl.team),'muted')
+    function focus(r){
+      $('effect').replaceChildren()
+      node($('effect'),'h3',names(r.team))
+      node($('effect'),'p',['闪避','格挡','会心','破招'].map((k,i)=>k+' '+fmt(r.best[i])).join('　'))
+      for(const a of r.team)node($('effect'),'div',a.s.name+'　'+(a.shared.length&&r.team.length>1?'提供队友增益　'+a.shared.join('、'):'没有计入跨角色增益'),'muted')
+    }
+    const limit=$('range').value==='all'?rows.length:(+$('range').value||ties)
+    for(const r of rows.slice(0,limit)) {
+      const tr=node($('ranks'),'tr')
+      tr.onclick=()=>focus(r)
+      const name=node(tr,'td',r.team.map(a=>a.s.title).join(' / '))
+      node(name,'small',r.team.map(a=>a.s.name).join(' / '))
+      for(const x of [...r.metrics,r.score-lab.evaluate(r.team,weights,false).score,r.score]) node(tr,'td',fmt(x))
+    }
+    focus(first)
+    show()
+  } catch(e){$('error').textContent=e.message;$('best').textContent='请检查实验条件'}
+}
+function scenario(example) {
+  for(const k of Object.keys(stacks))delete stacks[k]
+  if(example){
+    for(const [i,s,t,n] of [[90003001,1,3001,4],[90005001,2,5002,2],[90006001,1,6001,2],[90013001,1,13001,5]]) {
+      const row=db.entries.find(x=>x.id===i&&x.style===s)
+      if(row?.tokens.includes(t)&&db.tokens.some(x=>x.Type===t&&x.State===0&&x.Max>=n))
+        stacks[lab.key(row)+'/'+t]={state:0,count:n}
+    }
+  }
+  show();solve()
+}
+function renderActive(){
+  $('active').textContent='已设置　'+(Object.entries(stacks).filter(([,v])=>v.count).map(([k,v])=>{
+    const [id,style,t]=k.split('/').map(Number)
+    return db.entries.find(x=>x.id===id&&x.style===style).title+' · '+db.tokens.find(x=>x.Type===t&&x.State===v.state).Name+' ×'+v.count
+  }).join('，')||'无战中状态')
+}
+document.addEventListener('input',renderActive)
+document.addEventListener('change',renderActive)
+$('lookup').onchange=show
+$('range').onchange=solve
+$('example').onclick=()=>{scenario(true);renderActive()}
+$('zero').onclick=()=>{scenario(false);renderActive()}
+for(const b of document.querySelectorAll('[data-w]')) b.onclick=()=>{b.dataset.w.split(',').forEach((v,i)=>$('w'+i).value=v);solve()}
+for(const el of document.querySelectorAll('aside>section:first-child input,#size'))el.oninput=dirty
+for(const id of ['all','none'])$(id).onclick=()=>{inputs.forEach(c=>c.checked=!c.disabled&&id==='all');dirty()}
+$('solve').onclick=solve
+$('reset').onclick=()=>location.reload()
+show();renderActive();solve()
+</script>
+</html>

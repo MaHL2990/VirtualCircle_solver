@@ -14,6 +14,7 @@ from rules import (
     CORNERS,
     using_library,
     WEIGHTS,
+    focus_points,
     rating,
     N4,
     TYPES,
@@ -88,7 +89,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
         rng = random.Random(42)
     best, key = None, d["mode"]
     mixing = key == "mix"
-    thorough = key in ("mix", "star")
+    thorough = key in ("mix", "star", "team")
     reference = dict.fromkeys(WEIGHTS, 0)
 
     # 只复用摆法，星数和合法性按当前对局重新结算。
@@ -154,7 +155,11 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
             extra.append(pos)
         n = count or attempt % len(d["people"]) + 1
         units = {}
-        for i in rng.sample(range(len(d["people"])), n):
+        lineup = rng.sample(range(len(d["people"])), n)
+        lead = d.get("strategy", {}).get("lead", -1)
+        if lead >= 0 and lead not in lineup:
+            lineup[0] = lead
+        for i in lineup:
             valid = [p for p, b in BLOCK.items() if b <= avail]
             if not valid:
                 break
@@ -213,7 +218,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 layout, current = trial, result
             if not best or (rank(result), result["total"]) > (rank(best), best["total"]):
                 best = result
-        if key == "star" and current:
+        if (key == "star" or (not mixing and d.get("plans", 1) > 1)) and current:
             pool_results.append(current)
     if pool_results and (deadline is None or time.perf_counter() < deadline):
         # 对领先的不同布阵逐对换卡，让短时搜索也能利用已解锁的特殊格。
@@ -253,10 +258,131 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                         candidate = r
                 if before is candidate:
                     break
-            if key == "star":
+            if key == "star" or (not mixing and d.get("plans", 1) > 1):
                 pool_results.append(candidate)
         best = max(pool_results, key=rank)
     return trim(d, best) if best else None
+
+
+def offense(d, result):
+    """千分之一点。未指定主手时比较上阵者的平均攻击。"""
+    lead = d.get("strategy", {}).get("lead", -1)
+    if lead < 0:
+        return result["metrics"]["attack"]
+    return next(round(a["attack"] * 1000) for a in result["people"] if a["index"] == lead)
+
+
+def deputy_attack(d, result):
+    return sum(round(a["attack"] * 1000) for a in result["people"]
+               if d["people"][a["index"]].get("deputy"))
+
+
+def with_plans(d, primary, candidates):
+    """每个方向只推荐在该项确有优势的解，同一解可以同时胜出多个方向。"""
+    count = d.get("plans", 1)
+    if count == 1:
+        return primary
+    start = time.perf_counter()
+    mode, floors = d["mode"], score_floors(d)
+    choices = [primary]
+
+    def layout(a):
+        return ({u["index"]: u["pos"] for u in a["people"]},
+                {p: c["code"] for p, c in a["cards"].items()}, a["unlock"])
+
+    def signature(units, cards, extra):
+        return tuple(sorted(units.items())), tuple(sorted(cards.items())), tuple(sorted(extra))
+
+    seen = {signature(*layout(primary))}
+
+    def consider(units, cards, extra):
+        key = signature(units, cards, extra)
+        if key in seen:
+            return
+        seen.add(key)
+        try:
+            t = trim(d, score(d, units, cards, extra))
+            if mode == "mix":
+                # 统一采用最终基准，包含对各分项最低分的重新校验。
+                if any(v > primary["reference"][k] for k, v in t["metrics"].items()):
+                    return
+                finish_mix(t, primary["reference"], floors)
+        except ValueError:
+            return
+        choices.append(t)
+
+    # 独立求解的结果放最前，避免被限时复核截掉。浏览器回退也使用相同的方向选择。
+    for candidate in candidates:
+        if time.perf_counter() - start > .28 and len(seen) >= 4:
+            break
+        consider(*layout(candidate))
+
+    def metrics(t):
+        return t["values"][mode], offense(d, t), t["metrics"]["pressure"], deputy_attack(d, t)
+
+    def rank(t):
+        value, attack, pressure, deputy = metrics(t)
+        return value, t["total"], -len(t["unlock"]), *trade_rank(t), attack, deputy, pressure
+
+    def attack_rank(t):
+        return offense(d, t), deputy_attack(d, t), *rank(t)
+
+    def pressure_rank(t):
+        return t["metrics"]["pressure"], *rank(t)
+
+    # 继续改善各个方向的摆法，避免只从综合最优解附近取样。
+    objectives = [("overall", rank), ("output", attack_rank), ("survival", pressure_rank)][:count]
+    stock = available_stock(d)
+    visited = set()
+    for _, objective in objectives:
+        anchor = max(choices, key=objective)
+        if id(anchor) in visited:
+            continue
+        visited.add(id(anchor))
+        units, cards, extra = layout(anchor)
+        avail = (open_cells(d) | set(extra)).difference(*(BLOCK[p] for p in units.values()))
+        for i in units:
+            for j in range(len(d["people"])):
+                if i != j:
+                    changed = units.copy()
+                    changed[j] = changed.pop(i)
+                    if j in units:
+                        changed[i] = units[j]
+                    consider(changed, cards, extra)
+        for n, trial in enumerate(swaps(cards, avail, stock)):
+            if n >= 180 or time.perf_counter() - start > .48:
+                break
+            consider(units, trial, extra)
+
+    winner = max(choices, key=rank)
+    if winner is not primary:
+        # 只有原目标达到同样的值，才可以沿用该目标的最优性证明。
+        for key in ("timing", "method", "provenMetrics", "bound", "fallback"):
+            if key in primary:
+                winner[key] = primary[key]
+        winner["optimal"] = primary["optimal"] and rank(winner)[:5] == rank(primary)[:5]
+
+    results = []
+    for direction, objective in objectives:
+        t = max(choices, key=objective)
+        # 同一方向没有收益时合并标签，不靠降低其他指标补足三套。
+        if direction == "output" and attack_rank(t)[:2] == attack_rank(winner)[:2]:
+            t = winner
+        elif direction == "survival":
+            t = next((r for r in results if r["metrics"]["pressure"] == t["metrics"]["pressure"]), t)
+        if "directions" not in t:
+            t["directions"] = []
+            if t is not winner:
+                t.update(optimal=False, fallback=False, method="alternative", bound=None)
+            results.append(t)
+        t["directions"].append(direction)
+        t["attackTarget"] = offense(d, t) / 1000
+        t["deputyAttack"] = deputy_attack(d, t) / 1000
+    elapsed = round(primary["elapsed"] + time.perf_counter() - start, 2)
+    for t in results:
+        t["elapsed"] = elapsed
+    winner["alternatives"] = results[1:]
+    return winner
 
 
 def solve_browser(d):
@@ -284,19 +410,22 @@ def _solve_browser(d):
         best = seed(d, batch, floors, rng=rng, deadline=deadline)
         if not best:
             continue
-        if mode != "mix":
-            leaders = [max([*leaders, best], key=rank)]
-            continue
-        for k in limits:
-            limits[k] = max(limits[k], max(a["metrics"][k] for a in batch))
-        # 限制浏览器内存，只保留领先候选供下一轮用新基准复评。
-        leaders = sorted(leaders + batch, key=rank, reverse=True)[:12]
+        if mode == "mix":
+            for k in limits:
+                limits[k] = max(limits[k], max(a["metrics"][k] for a in batch))
+        pool = [*leaders, best, *batch]
+        leaders = sorted(pool, key=rank, reverse=True)[:12]
+        if d.get("plans", 1) > 1:
+            legal = [a for a in pool if rank(a)[0] >= 0]
+            if legal:
+                leaders.extend([max(legal, key=lambda a: (offense(d, a), deputy_attack(d, a), rank(a))),
+                                max(legal, key=lambda a: (a["metrics"]["pressure"], rank(a)))])
     check(leaders, "限时内未找到摆法，请检查技能和必激活条件、延长搜索时间或改用本机版")
     result = trim(d, leaders[0])
     if mode == "mix":
         finish_mix(result, limits, floors)
     result.update(optimal=False, fallback=True, elapsed=round(time.perf_counter() - start, 2))
-    return result
+    return with_plans(d, result, leaders)
 
 
 def solve(d, fixed=None, *, progress=None):
@@ -309,10 +438,12 @@ def solve(d, fixed=None, *, progress=None):
 async def solve_shared(d, cp_model, workers, fixed=None, *, progress=None):
     """两端共用建模与复核。仅 WASM 的 solve 返回可等待的 Promise 包装。"""
     with using_library(d) as library:
-        return await _solve_shared(d, cp_model, workers, fixed, library.variants, progress)
+        candidates = []
+        result = await _solve_shared(d, cp_model, workers, fixed, library.variants, progress, candidates)
+        return result if fixed is not None else with_plans(d, result, candidates)
 
 
-async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
+async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candidates):
     validate(d)
     start = time.perf_counter()
     native = hasattr(cp_model, "CpSolverSolutionCallback")
@@ -325,7 +456,6 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
             return result
     if progress:
         progress(dict(phase="seed"))
-    candidates = []
     mixing = d["mode"] == "mix"
     floors = score_floors(d)
     initial = seed(d, candidates, floors) if fixed is None else None
@@ -339,7 +469,12 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
     space = len(open_cells(d)) + min(d["budget"], sum(t in "SL" for t in grid))
     slots = min(sum(n for n, _ in stock.values()), max(0, space - 4 * (required_count or 1)))
     limits_by_mode, hit_limits, max_hits = metric_bounds(d, stock, slots, max_star)
-    if (initial and not mixing and not initial["unlock"] and not initial.get("trade", {}).get("cost")
+    if d["mode"] == "team":
+        limits_by_mode["team"] = (9999 + 8 * max_star) * 100
+    multi = d.get("plans", 1) > 1 and fixed is None
+    policy = d.get("strategy", {})
+    lead = policy.get("lead", -1)
+    if (initial and not mixing and not multi and not initial["unlock"] and not initial.get("trade", {}).get("cost")
             and initial["total"] == max_star and initial["values"][d["mode"]] == limits_by_mode[d["mode"]]):
         timing["model_ms"] = round((time.perf_counter() - model_start) * 1000, 2)
         initial.update(method="bound", timing=timing, optimal=True, bound=limits_by_mode[d["mode"]],
@@ -394,6 +529,8 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
     for i in ids:
         m.add(sum(unit[i].values()) == used[i])
     m.add(sum(used) == required_count if required_count else sum(used) >= 1)
+    if lead >= 0:
+        m.add(used[lead] == 1)
     x = {p: {k: new() for k in stock} for p in cells}
     has, typ, adj = {}, {}, {}
     for p in cells:
@@ -516,7 +653,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
         m.add(total <= 3 * required_count + box_limit + sum(sources[k] * counts[k] for k in stock))
     best = []
     individual = [[] for i in ids]
-    if d["mode"] != "star" or any(a.get("highest") for a in people):
+    if d["mode"] != "star" or policy.get("highest") or any(a.get("highest") for a in people):
         base_bound = sum(max(a["base"][j] for a in people) for j in range(4))
         for j, t in enumerate(TYPES):
             per_unit = []
@@ -540,9 +677,35 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
                     if j != ix:
                         m.add(individual[i][ix] > other).only_enforce_if(used[i])
         options = {"sum": sum(best), "min": low, "top3": sum(best) - low, "star": total}
+        weights = [a.get("weight", 1) for a in people]
+        group = best
+        if policy.get("scope") == "average" and (d["mode"] == "team" or policy.get("highest")):
+            group = [sum(weights[i] * individual[i][j] for i in ids) for j in range(4)]
+        if policy.get("highest"):
+            ix = TYPES.index(policy["highest"])
+            for j in range(4):
+                if j != ix:
+                    m.add(group[ix] > group[j])
+        if d["mode"] == "team":
+            denominator = m.new_int_var(1, sum(weights), "")
+            m.add(denominator == sum(weights[i] * used[i] for i in ids))
+
+            def average(numerator):
+                mean = m.new_int_var(0, (9999 + 8 * max_star) * 840, "")
+                m.add_division_equality(mean, numerator, denominator)
+                return mean
+
+            group_score = focus_points(group, policy)
+            if policy.get("scope") == "average":
+                group_score = average(group_score)
+            mean = average(sum(focus_points(individual[i], people[i]) * weights[i] for i in ids))
+            share = policy.get("share", 40)
+            team = m.new_int_var(0, limits_by_mode["team"], "")
+            m.add_division_equality(team, mean * (100 - share) + group_score * share, 840)
+            options["team"] = team
     else:
         options = {"star": total}
-    if mixing:
+    if mixing or multi:
         # 同名特性只计一种。多人攻防取上阵角色平均，避免多放机体直接抬高面板。
         options["traits"] = sum(atleast(sum(v)) for v in active.values())
         count_units = required_count or m.new_int_var(1, len(people), "")
@@ -557,14 +720,19 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
         for i, a in enumerate(people):
             atk = a.get("attack", 40)
             hp = a.get("pressure", 400)
-            stats["attack"].append(atk * 1000 * used[i])
+            attack_terms = [atk * 1000 * used[i]]
             stats["pressure"].append(hp * 1000 * used[i])
             for p in cells:
                 for label, key, base in (("攻击", "attack", atk), ("抗压", "pressure", hp)):
                     bonus = sum(variants[k]["bonuses"].get(label, 0) * v for k, v in x[p].items())
                     # 此处用真实峰值过小的离散域会显著拖慢多机体的求解初始化。
                     # 上界略放宽不改变约束，等式仍只允许该格的真实加成或 0。
-                    stats[key].append(base * gate(adj[p, i], bonus, max(128, peaks[label])))
+                    if base and peaks[label]:
+                        terms = attack_terms if key == "attack" else stats[key]
+                        terms.append(base * gate(adj[p, i], bonus, max(128, peaks[label])))
+            stats["attack"].extend(attack_terms)
+            if i == lead:
+                options["leadAttack"] = sum(attack_terms) + flat * 1000
         for key, bonus in (("attack", flat), ("pressure", 15 * flat + extra_pressure)):
             # 每台 2×2 机体至多接触八张卡。自定义库不受旧面板常数限制。
             label = "攻击" if key == "attack" else "抗压"
@@ -614,7 +782,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
                 raise RuntimeError("Seed conflicts with model")
             if d.get("shop"):
                 raise ValueError("没有合法摆法，请检查可用 PT、卖卡开关、必选特性和解锁格数")
-            raise ValueError("没有合法摆法，请检查技能要求、必选特性和可解锁格数")
+            raise ValueError("没有合法摆法，请检查主手、最高属性、技能要求、必选特性和可解锁格数")
         if status == cp_model.MODEL_INVALID:
             raise RuntimeError(m.validate())
         if status not in (cp_model.FEASIBLE, cp_model.OPTIMAL):
@@ -627,7 +795,9 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
             read(total) != result["total"]
             or (d.get("shop") and read(cost) != result["trade"]["cost"])
             or any(read(stars[p]) != c["star"] for p, c in result["cards"].items())
-            or any(read(options[k]) != v for k, v in result["metrics"].items() if mixing)
+            or (mixing and any(read(options[k]) != v for k, v in result["metrics"].items()))
+            or (multi and (read(options["pressure"]) != result["metrics"]["pressure"]
+                           or read(options["leadAttack" if lead >= 0 else "attack"]) != offense(d, result)))
         ):
             raise RuntimeError("Independent evaluation failed")
         return result, status == cp_model.OPTIMAL
@@ -635,6 +805,19 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
     tie = 37 * (max_star + 1)
     exact = True
     deadline = time.perf_counter() + d["seconds"]
+
+    async def specialties():
+        if not multi:
+            return
+        # 复用同一组硬约束。在加入主目标下界前分开求解，避免互相锁死。
+        goals = [("output", options["leadAttack" if lead >= 0 else "attack"]),
+                 ("survival", options["pressure"])][:d["plans"] - 1]
+        budget = max(.02, (deadline - time.perf_counter()) / (len(goals) + 2))
+        for phase, expr in goals:
+            candidate, _ = await search(expr, budget, phase, constrained=bool(floors))
+            if candidate:
+                candidates.insert(0, candidate)
+
     if mixing:
         # 对各分项分别找可行基准，再把剩余预算用于综合目标。小盘可证明全部基准最优。
         proven = []
@@ -677,6 +860,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
             terms.append(term)
         # 五项基准全为零时综合分为零，总星仍作为独立的次级目标。
         target = sum(terms) if terms else m.new_int_var(0, 0, "")
+        await specialties()
         leader = max(candidates, key=lambda a: (mix_value(a, reference, floors), a["total"],
                      -len(a["unlock"]), *trade_rank(a)), default=None)
         lower = mix_value(leader, reference, floors) if leader else -1
@@ -705,6 +889,11 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
         bound = None
     else:
         target = options[d["mode"]]
+        await specialties()
+        if multi and candidates:
+            initial = max(candidates, key=lambda a: (a["values"][d["mode"]], a["total"],
+                                                     -len(a["unlock"]), *trade_rank(a)))
+            apply_hint(initial)
         if initial:
             model_start = time.perf_counter()
             m.add(
@@ -712,7 +901,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress):
                 >= initial["values"][d["mode"]] * tie + initial["total"] * 37 - len(initial["unlock"])
             )
             timing["model_ms"] += (time.perf_counter() - model_start) * 1000
-        r, exact = await search(target * tie + total * 37 - sum(extra.values()), d["seconds"], "primary")
+        r, exact = await search(target * tie + total * 37 - sum(extra.values()), deadline - time.perf_counter(), "primary")
         result = r or initial
         if r and initial and d.get("shop"):
             signature = lambda a: (a["values"][d["mode"]], a["total"], -len(a["unlock"]))

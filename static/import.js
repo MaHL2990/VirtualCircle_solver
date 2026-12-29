@@ -100,7 +100,7 @@ const ScanInventory=(()=>{
     e.target.value=''
   }
   document.addEventListener('paste',e=>{
-    if($('cardEditor').open||$('boardReview')?.open)return
+    if($('cardEditor').open||$('boardReview')?.open||$('rolePicker')?.open)return
     const image=[...e.clipboardData.items].find(item=>item.type.startsWith('image/'))
     if(image){e.preventDefault();scan(image.getAsFile())}
   })
@@ -179,6 +179,7 @@ const ScanInventory=(()=>{
   let faces=[]
   try{faces=JSON.parse(localStorage.getItem(faceKey)||'[]')}catch{}
   function previewUnit(unit){
+    const explicit=unitOnly
     unitOnly=true
     draft=unit
     openDialog('仅导入所选机体的本回合主数值。请核对并补齐空项，绿色加成仅供对照。')
@@ -188,20 +189,16 @@ const ScanInventory=(()=>{
     const match=CardScan.matchFace(unit.code,faces)
     $('faceHint').textContent=match?'头像近似「'+match+'」，请核对名称和导入位置。':
       unit.face?'没有可靠匹配。填写机体名后，可在下次识别时匹配头像。':'未检测到绿色头像选框，请手动选择机体。'
-    const target=$('unitTarget'),name=$('unitName'),remember=$('rememberFace')
+    const target=$('unitTarget'),remember=$('rememberFace')
     target.replaceChildren(new Option('请选择机体',''))
     d.people.forEach((a,i)=>target.add(new Option('机体 0'+(i+1)+(a.name?' · '+a.name:''),i)))
     if(d.people.length<3)target.add(new Option('＋ 新增机体',d.people.length))
     const found=match?d.people.findIndex(a=>a.name===match):-1
-    if(found>=0)target.value=found
-    else if(d.people.length===1&&!d.people[0].name)target.value='0'
-    else if(match&&d.people.length<3)target.value=d.people.length
-    name.value=match
+    target.value=!explicit&&found>=0?found:Desk.active
     remember.checked=!!unit.code
     remember.disabled=!unit.code
-    let edited=false
-    name.oninput=()=>{edited=true}
-    target.onchange=()=>{if(!match&&!edited)name.value=d.people[target.value]?.name||''}
+    target.onchange=()=>Desk.scanPicker(Number(target.value),match)
+    target.onchange()
     const labels=['意志','逻辑','感知','攻击','抗压','会心','闪避','破招','格挡']
     $('unitRows').replaceChildren()
     unit.rows.forEach(({line,value},i)=>{
@@ -214,10 +211,9 @@ const ScanInventory=(()=>{
   $('unitPreview').onsubmit=e=>{
     e.preventDefault()
     if($('unitPreview').hidden)return
-    const i=Number($('unitTarget').value),name=$('unitName').value.trim()
+    const i=Number($('unitTarget').value)
     const values=Array.from($('unitRows').querySelectorAll('input'),input=>input.valueAsNumber)
-    if(i===d.people.length)d.people.push(fresh())
-    Object.assign(d.people[i],CardScan.unitStats(values),{name})
+    const name=Desk.importStats(i,CardScan.unitStats(values))
     if(name&&draft.code&&$('rememberFace').checked){
       faces=faces.filter(([k,v])=>k!==name&&v!==draft.code)
       faces.unshift([name,draft.code])
@@ -521,7 +517,11 @@ const ScanInventory=(()=>{
     }
     ShopUI.pruneRequired()
     const fromDemo=example
-    if(fromDemo&&JSON.stringify(d.people)===JSON.stringify(data.sample.people))d.people=[fresh()]
+    if(fromDemo&&JSON.stringify(d.people)===JSON.stringify(data.sample.people)){
+      d.people=[fresh()]
+      d.strategy=Desk.defaults()
+      d.count=1
+    }
     example=false
     dlg.close();form()
     BoardReview.capture(snapshot)

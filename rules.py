@@ -188,6 +188,35 @@ class _Board:
 WEIGHTS = {"top3": 45, "min": 10, "attack": 15, "pressure": 15, "traits": 15}
 
 
+def focus_points(values, settings):
+    """按重点属性双倍取均值，840 可整除 4 到 8，供独立结算和 CP 共用。"""
+    focus = settings.get("focus", [])
+    return sum(v * (2 if t in focus else 1) for t, v in zip(TYPES, values)) * (840 // (4 + len(focus)))
+
+
+def team_points(d, people, best):
+    policy = d.get("strategy", {})
+    check(policy.get("lead", -1) in [-1] + [p["index"] for p in people], "指定主手必须上阵")
+    weighted = total_weight = 0
+    sums = [0] * 4
+    for p in people:
+        a = d["people"][p["index"]]
+        w = a.get("weight", 1)
+        weighted += focus_points(p["values"], a) * w
+        total_weight += w
+        for j, value in enumerate(p["values"]):
+            sums[j] += w * value
+    average = policy.get("scope") == "average"
+    group = sums if average else best
+    highest = policy.get("highest")
+    if highest:
+        j = TYPES.index(highest)
+        check(all(group[j] > value for k, value in enumerate(group) if k != j), "全队最高属性不符合要求")
+    group_score = focus_points(group, policy) // (total_weight if average else 1)
+    share = policy.get("share", 40)
+    return (weighted // total_weight * (100 - share) + group_score * share) // 840
+
+
 def rating(metrics, reference):
     # 以万分之一分为单位，求解器和独立结算使用相同的四舍五入方式。
     return {
@@ -308,7 +337,8 @@ def validate(d):
     )
     check(isinstance(d["box"], str) and d["box"] in BOXES, "未知芯盒")
     check(num(d["budget"], 36) and num(d["seconds"], 120) and d["seconds"] >= 1)
-    check(d["mode"] in ("star", "sum", "top3", "min", "mix"))
+    check(d["mode"] in ("star", "sum", "top3", "min", "mix", "team"))
+    check(num(d.get("plans", 1), 3) and d.get("plans", 1) >= 1, "方案数应为 1 至 3")
     floors = d.get("minScores", {}) if d["mode"] == "mix" else {}
     check(isinstance(floors, dict) and floors.keys() <= WEIGHTS.keys(), "请检查最低分项目")
     for k, value in floors.items():
@@ -317,6 +347,22 @@ def validate(d):
             f"最低分须在 0 到该项满分（{WEIGHTS[k]} 分）之间，最多两位小数",
         )
     check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= 3)
+    if d["mode"] == "team" or "strategy" in d:
+        policy = d.get("strategy", {})
+        check(isinstance(policy, dict) and num(policy.get("share", 40), 100), "请检查全队权重")
+        lead = policy.get("lead", -1)
+        check(type(lead) is int and -1 <= lead < len(d["people"]), "请重新选择主手")
+        check(all(isinstance(p, dict) and type(p.get("deputy", False)) is bool
+                  and not (i == lead and p.get("deputy")) for i, p in enumerate(d["people"])),
+              "同一人不能同时担任主手和副手")
+        check(policy.get("scope", "peak") in ("peak", "average"), "全队统计方式无效")
+        check(policy.get("highest", "") in [""] + TYPES, "全队最高属性无效")
+        for item in [policy, *d["people"]]:
+            focus = item.get("focus", [])
+            check(isinstance(focus, list) and len(focus) <= 4 and all(t in TYPES for t in focus)
+                  and len(set(focus)) == len(focus), "请检查优先属性")
+        check(all(num(a.get("weight", 1), 10) and a.get("weight", 1) for a in d["people"]),
+              "机体权重应为 1 至 10 的整数")
     if "teamSense" in d:
         check(num(d["teamSense"], MAX_TEAM_SENSE), f"全队总感知须为 0 至 {MAX_TEAM_SENSE} 的整数")
     check(num(d["count"], len(d["people"])), "固定上阵数不能超过候选机体数")
@@ -474,6 +520,11 @@ def score(d, units, placed, extra):
         star=total,
         top3=sum(best) - min(best),
     )
+    if d["mode"] == "team" or "strategy" in d:
+        # 主手与全队严格最高是上阵条件，切换优化方向也必须复核。
+        points = team_points(d, people, best)
+        if d["mode"] == "team":
+            values["team"] = points
     return dict(
         total=total,
         people=people,

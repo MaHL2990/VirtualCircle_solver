@@ -238,6 +238,9 @@ def _solve(d, pool, slots, deadline, timing):
 
 def try_small(d):
     """调用者已绑定本次卡库并校验输入。只返回完整搜索结果，其他情况交还 CP-SAT。"""
+    policy = d.get("strategy", {})
+    if d["mode"] == "team" or d.get("plans", 1) > 1 or policy.get("lead", -1) >= 0 or policy.get("highest"):
+        return None
     start = perf_counter()
     count = len(d["people"])
     if count != (lineup_count(d) or 1) or any(u.get("highest") for u in d["people"]):

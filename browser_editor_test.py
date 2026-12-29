@@ -96,6 +96,7 @@ def exercise(browser, url, static):
     }""")
     page.click("#ceClose")
     page.click("#add")
+    page.click("#marketTab")
     page.fill("#shopChoose", "cshs")
     page.press("#shopChoose", "Enter")
     page.click("#shopAdd")

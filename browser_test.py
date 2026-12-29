@@ -23,6 +23,16 @@ def cases():
     small["people"][0]["base"] = [10, 2, 0, 4]
     for mode in ("sum", "star", "min", "top3", "mix"):
         yield mode, dict(small, mode=mode)
+    weighted = game([0,1,2,3,4,6,7,9,10], {"钢铁意志":[1,15], "洞察要害":[1,25], "直觉闪身":[1,20]},
+                    mode="team", plans=3, count=2,
+                    strategy=dict(lead=1, focus=["格挡"], scope="average", share=70, highest="会心"))
+    weighted["people"] = [dict(weighted["people"][0], weight=1, base=[0,20,0,0]),
+                          dict(weighted["people"][0], weight=3, focus=["会心","闪避"], base=[0,0,50,0])]
+    yield "focus", weighted
+    three = game([0,1,2,6,7], {"钢铁意志":[1,15], "洞察要害@2":[1,25], "战歌起":[1,25]},
+                 mode="team", plans=3, strategy=dict(lead=-1, highest="破招"))
+    three["people"][0]["base"] = [90,0,0,0]
+    yield "directions", three
     # 买一张指定特性卡需要卖出一张。两种原持卡效果相同，应优先卖绿卡。
     offer = game([], {"钢铁意志": [1, 1], "记仇": [1, 1]}, grid="OOTXXXOOXXXXOXXXXX"+"X"*18,
                  shop={"摸头闪避": 1}, pt=90, allowSell=True, required=["摸头闪避"], mode="star")
@@ -98,6 +108,15 @@ def verify(d, r):
 
 def log(label, name, d, r):
     verify(d, r)
+    if d.get("plans") == 3:
+        rows = [r, *r["alternatives"]]
+        assert sorted(t for row in rows for t in row["directions"]) == ["output","overall","survival"]
+        if name == "directions":
+            assert len(rows) == 3 and rows[1]["attackTarget"] == 41.72 and rows[2]["metrics"]["pressure"] == 415200
+        if name == "focus":
+            assert len(rows) == 2 and "survival" in r["directions"]
+        for alt in r["alternatives"]:
+            verify(d, alt)
     t = r["timing"]
     print(label, name, t["workers"], t["calls"], t["seed_ms"], t["model_ms"], t["solve_ms"],
           t["call_ms"], r["elapsed"], r["values"][d["mode"]], r["total"], r["optimal"], flush=True)
@@ -186,6 +205,7 @@ def compare(url, channel):
                     assert r["timing"]["calls"] == 0
                 else:
                     expected_calls = 6 if d["mode"] == "mix" else 1
+                    expected_calls += d.get("plans", 1) - 1
                     if d.get("shop"):
                         assert r["trade"] == rows[name][0]["trade"]
                         assert r["trade"]["cost"] == 120 and r["trade"]["balance"] == 0
