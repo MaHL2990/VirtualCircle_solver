@@ -6,7 +6,7 @@
 目前允许用户自定义心得卡，通过逻辑函数来编写心得卡的加星逻辑。                                                                                                                                                                     下一步打算优化一下搜索算法
 
 
-本仓库目前 [MaHL2990](https://github.com/MaHL2990) 独立维护，派生自 [UtsumiEr1c3 / VCircle_optimizer](https://github.com/UtsumiEr1c3/VCircle_optimizer)。感谢原作者和贡献者提供配装求解、截图导入、浏览器运行环境，以及 58 种心得卡的 1～9 级数据和 5 种芯盒的 8 套初始盘面。原版可从 [上游网页](https://utsumier1c3.github.io/VCircle_optimizer/) 或 [上游源码](https://github.com/UtsumiEr1c3/VCircle_optimizer/archive/refs/heads/main.zip) 访问。体验本仓库的新增功能，请下载上方维护版源码。
+本仓库派生自 [UtsumiEr1c3 / VCircle_optimizer](https://github.com/UtsumiEr1c3/VCircle_optimizer)。感谢原作者和贡献者提供配装求解、截图导入、浏览器运行环境，以及 58 种心得卡的 1～9 级数据和 5 种芯盒的 8 套初始盘面。原版可从 [上游网页](https://utsumier1c3.github.io/VCircle_optimizer/) 或 [上游源码](https://github.com/UtsumiEr1c3/VCircle_optimizer/archive/refs/heads/main.zip) 访问。体验本仓库的新增功能，请下载上方维护版源码。
 
 ## 维护版的主要变化
 
