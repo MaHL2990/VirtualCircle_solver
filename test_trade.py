@@ -18,7 +18,7 @@ def market(stock, shop, pt, **options):
 
 class TestTrade(unittest.TestCase):
     def test_prices_and_exact_budget(self):
-        for code, price in (("钢铁意志", 60), ("记仇", 120), ("限流", 360), ("战歌起", 720)):
+        for code, price in (("钢铁意志", 60), ("记仇", 120), ("限流", 360), ("战歌起", 1000)):
             with self.subTest(code=code):
                 d = market({}, {code: 1}, price)
                 trade = score(d, {0: 0}, {2: code}, [])["trade"]
@@ -117,7 +117,7 @@ class TestTrade(unittest.TestCase):
         d = market({"意志避险": [1, 15], "意志轰炸": [1, 15]},
                    {"钢铁意志": 1, "摸头闪避": 1, "战歌起": 1}, 90, allowSell=True)
         d["people"][0]["base"] = [2, 4, 1, 0]
-        prices = {"钢铁意志": 60, "摸头闪避": 120, "战歌起": 720}
+        prices = {"钢铁意志": 60, "摸头闪避": 120, "战歌起": 1000}
         all_cards = {**d["stock"], "钢铁意志": [1, 15], "摸头闪避": [1, 20], "战歌起": [1, 30]}
         plain = dict(d, stock=all_cards, shop={}, allowSell=False)
         candidates = []

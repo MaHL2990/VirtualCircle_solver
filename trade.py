@@ -5,7 +5,7 @@ from collections import Counter
 from card_db import active_library
 
 # 索引使用卡库原生品质上限，手动修改持卡的星数上限不影响单价。
-PRICES = {"15": 60, "20": 120, "25": 360, "30": 720}
+PRICES = {"15": 60, "20": 120, "25": 360, "30": 1000}
 SELL_PRICE = 30
 
 

@@ -203,7 +203,7 @@ test('手动录入时未匹配的输入不能添加上一张卡',()=>{
 
 test('商店按原始品质计价，买卖清单区分等级，结果不改写持卡与 PT',()=>{
   const state={stock:{'记仇@3':[1,30]},shop:{战歌起:1},pt:610,prices:{30:635}}
-  const data={prices:{15:60,20:120,25:360,30:720},sellPrice:30,
+  const data={prices:{15:60,20:120,25:360,30:1000},sellPrice:30,
     variants:{'记仇@3':{name:'记仇',level:3,cap:20},战歌起:{name:'战歌起',level:1,cap:30}}}
   const shop=runInNewContext(readFileSync('static/shop.js','utf8')+'\nShopUI',{d:state,data,escapeHtml:s=>s})
   const before=structuredClone(state)
@@ -241,9 +241,10 @@ test('卖出顺序按原生品质和等级排序，同星同价时缓存卖出�
   const variants={'记仇@3':{name:'记仇',level:3,cap:20},记仇:{name:'记仇',level:1,cap:20},
     钢铁意志:{name:'钢铁意志',level:1,cap:15},战歌起:{name:'战歌起',level:1,cap:30}}
   const shop=runInNewContext(readFileSync('static/shop.js','utf8')+'\nShopUI',{
-    data:{variants,prices:{30:720},sellPrice:30},d:{},escapeHtml:s=>s
+    data:{variants,prices:{30:1000},sellPrice:30},d:{},escapeHtml:s=>s
   })
-  const trade={pt:630,buy:{战歌起:1},sell:{'记仇@3':1,记仇:1,钢铁意志:1},cost:720,earned:90,balance:0}
+  assert.equal(shop.price('战歌起'),1000)
+  const trade={pt:910,buy:{战歌起:1},sell:{'记仇@3':1,记仇:1,钢铁意志:1},cost:1000,earned:90,balance:0}
   assert.match(shop.report(trade),/钢铁意志 Lv.1.*记仇 Lv.1.*记仇 Lv.3.*买入/)
   data.variants=variants
   const a={total:101,unlock:[],trade},b={...a,trade:{...trade,sell:{钢铁意志:3}}}

@@ -129,7 +129,7 @@ test('商店总 PT 只取斜线后数字，商品价格独立识别，残缺文�
   assert.equal(parsePT('0/243PT',true),243)
   assert.equal(parsePT('120/243PT',true),243)
   assert.equal(parsePT('0/0PT',true),0)
-  for(const n of [60,120,360,720,450]){
+  for(const n of [60,120,360,1000,450]){
     assert.equal(parsePT(n+'PT',false),n)
     assert.equal(parsePT(n+'PT',true),null)
   }
