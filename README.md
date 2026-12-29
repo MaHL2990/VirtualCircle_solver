@@ -1,6 +1,6 @@
 # 虚环心得卡计算器（非官方）
 
-**[下载维护版源码](https://github.com/MaHL2990/VCircle_optimizer/archive/refs/heads/main.zip)** · [维护记录](CHANGELOG.md) · [本机启动](#启动本机版) · [商店与 PT](#心得商店和-pt) · [卡库与规则](docs/card-rules/README.md)
+**[下载维护版源码](https://github.com/MaHL2990/VCircle_optimizer/archive/refs/heads/main.zip)** · [维护记录](CHANGELOG.md) · [本机启动](#启动本机版) · [自定义心得卡](#自定义心得卡) · [商店与 PT](#心得商店和-pt) · [卡库与规则](docs/card-rules/README.md)
 
 # 目前进度和安排
 目前允许用户自定义心得卡，通过逻辑函数来编写心得卡的加星逻辑。                                                                                                                                                                     下一步打算优化一下搜索算法
@@ -13,7 +13,7 @@
 - **商店与配装一起计算。** 区分已持有与可购买的卡牌。默认不卖卡，开启后只回收凑足差额所需的闲卡，优先卖低品质卡。
 - **截图导入和手动补录。** 支持识别左侧商品、PT、棋盘和右侧仓库。点卡名框输入关键词或拼音首字母，即可搜索和纠正识别结果。
 - **全队感知单独录入。** 全队效果会用到未上阵成员的感知。仍有部分局面的星数与游戏存在差异，详见[已知问题](CHANGELOG.md#已知问题)。
-- **统一卡库。** 本机和静态版都读取 [cards.v2.json](cards.v2.json)。现有语法支持的规则只需修改卡库，即可更新摆放说明、实盘结算和 OR-Tools 约束。可视化规则编辑器仍在设计中。
+- **统一卡库。** 本机和静态版都读取 [cards.v2.json](cards.v2.json)。现有语法支持的规则只需修改卡库，即可更新摆放说明、实盘结算和 OR-Tools 约束。点「心得卡库」可新建、复制、修改卡牌，按中文提示选择函数，也可手写表达式。
 
 [改卡示例与校验](docs/card-rules/README.md) · [摆放语法](docs/card-rules/syntax.md) · [与原版的实测对比](docs/card-rules/performance.md)
 
@@ -47,6 +47,20 @@
 ```sh
 uv run --no-project --python 3.13 --with-requirements requirements.txt python app.py
 ```
+
+## 自定义心得卡
+
+顶部点「心得卡库」打开编辑窗口。可以直接新建，也可以搜索一张效果接近的卡，点「复制为新卡」。窄屏下点「选卡」展开列表。
+
+1. 填卡名，选类型和品质。在「等级属性」里调整每级基础星和属性。品质决定商店价格，单独填星数上限不会改变价格。
+2. 在「摆放规则」里依次点触发条件、加星对象和加星数值。比如复现「记仇」，选「卡牌数量」，设为同行其他破招卡至少 1 张，目标选「本卡」，固定加 5 星。等级基础星另计。
+3. 同一条件可添加多个效果。不同条件分别添加规则，默认叠加。给几条规则填相同的互斥组名，仅执行从上到下第一条满足的规则。可在「变量与标签」创建可复用的变量，或在规则右侧点「手写」编辑[表达式](docs/card-rules/syntax.md)。
+4. 内置卡默认显示对应图标。打开编辑窗口后，按 Ctrl + V 粘贴卡图，也可拖放或选文件。选择正方形裁切范围再点「使用图片」。支持 PNG、JPEG、WebP，单张源图最多 10 MB。建议保留完整正方形卡面或使用透明底单图标。自定义卡图只在浏览器处理，保存后可用于截图匹配。换图后点「还原」再保存，可单独恢复默认图标并保留已改的规则。多张卡使用相同图标时请核对识别结果。
+5. 点「校验规则」查看第一个等级的加星说明。「保存并应用」也会校验，成功后更新卡库。回到计算器点持卡旁的「＋」即可添加新卡，商店也能搜索到。修改已持有的卡后请重新计算。改名会同步已有持卡和商店，删除涉及本局的卡牌或等级前会提示确认。
+
+编辑内容保存在当前浏览器和网址下。编辑内置卡只会创建本地修改，点「恢复内置」可以撤销该卡的修改和卡图。点「导出备份」可将已保存的改动和卡图打包成一个 JSON 文件。换设备或清除浏览器数据前请先导出。「导入备份」会在校验后替换本地自定义内容。备份不含对局、识别纠错记录、未保存的草稿或完整内置卡库。
+
+当前允许新增和修改合计 128 张卡，规则数据合计最多 512 KiB，每张卡最多 32 条规则、64 个效果。卡图库容量受浏览器本地存储限制。可编辑的摆放动作是给目标加星，战斗特性的文字和数值用于预览。评分会计算激活的特性种类，未模拟战斗过程。
 
 ## 用截图更新对局
 
@@ -179,7 +193,7 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 
 本分支的更新按日期倒序记录在 [CHANGELOG.md](CHANGELOG.md)。原作者及其他上游贡献者的历史可在[原项目提交记录](https://github.com/UtsumiEr1c3/VCircle_optimizer/commits/main/)中查看。
 
-- 本机版使用 Python 3.13 和 `requirements.txt` 中的依赖。另有 `node --test test_scan.js test_ui.js` 检查机体属性顺序、头像匹配、卡栏拼接与特性显示，运行该测试需要 Node.js。
+- 本机版使用 Python 3.13 和 `requirements.txt` 中的依赖。另有 `node --test test_scan.js test_ui.js test_rule_picker.js test_card_library.js` 检查机体属性顺序、图标匹配、卡栏拼接、规则选择与校验，运行该测试需要 Node.js。
 - 在 GitHub 仓库的 Pages 设置里选择 GitHub Actions，推送到 `main` 后由工作流构建和发布。可用 `python build_pages.py` 生成 `dist/site`，再用 `python -m http.server 8000 --bind 127.0.0.1 --directory dist/site` 预览。首次构建从 npm 下载 Pyodide 314.0.8 和 cp-sat-wasm 2.2.2，校验 SHA-512 并缓存到 `dist/`。构建无需 Node.js 或后端服务。运行库随站点发布，浏览器按 JSPI 支持情况加载对应的 WASM 或 Asyncify 版本。
 - `static/isolation.js` 构建后位于站点根目录。GitHub Pages 上由同源 Service Worker 为项目路径中的页面和 Worker 补充 COOP/COEP 响应头。需要 HTTPS 或 localhost。禁用 Service Worker 时仍可单线程运行。若自行托管，也可以直接设置 [COOP/COEP](https://github.com/Axelwickm/or-tools-wasm/blob/stable/docs/setup.md#browser-requirements)。
 - `cp_model_wasm.py` 只实现当前模型使用的整数约束和表达式。Pyodide 批量转换模型并保留 64 位整数，约束未变化时只替换目标。Worker 异步调用 `CpSat.createModel` 和 `CpSat.solveProto`，按下标一次取回解向量，交给 Python 独立复算。
@@ -187,8 +201,8 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 - [cards.v2.json](cards.v2.json) 按稳定 ID 记录类型、品质、每级基础星、属性、特性和摆放规则。协同和积极按点数记录，其余属性按百分点记录，例如 `2.8` 表示 +2.8%。
 - `trade.py` 定义购买单价、回收价、预算约束和独立结算。持卡 `stock` 保留原格式，`shop` 按卡牌代码记录可买张数，`pt` 记录持有金额，`allowSell` 控制回收，`prices` 可按原始品质上限覆盖默认价格。旧存档缺少这些字段时默认不交易。
 - `card_lang.py` 解析并检查表达式。`rules.py` 在实盘上独立结算，`card_cp.py` 生成约束，`star_bounds.py` 计算保守上界。增加新的运算符时需同时覆盖这些路径及对应测试。
-- 运行 `python -m unittest` 和 `node --test test_scan.js test_ui.js`。对照脚本 `benchmark_rules.py` 从 Git 历史读取原版，见[复测命令](docs/card-rules/performance.md#reproduce)。
-- 内置识别特征按卡牌 ID 关联，来源为 [zhangchole 排布助手的 58 张图标样本](https://github.com/zhangchole/virtualCircle-Helper/blob/5e103b5f27a846c16abda65f5ff2e7b24cf3af51/src/card-icons.json)，该项目注明图标取自 [ToRuTyan 配卡器](https://torutyan.github.io/vcircle-corebox/)。图标权利归游戏及相关权利人。发布目录仅包含分块灰度特征，不包含原图。更新样本时使用已安装的 Chrome 和 `requirements-browser.txt`，运行 `python build_card_features.py local/card-icons.json` 重新生成 `static/card-features.js`。普通运行、构建和修改卡牌规则无需此步骤。
+- 运行 `python -m unittest` 和 `node --test test_scan.js test_ui.js test_rule_picker.js test_card_library.js`。对照脚本 `benchmark_rules.py` 从 Git 历史读取原版，见[复测命令](docs/card-rules/performance.md#reproduce)。
+- 内置卡图和识别特征按卡牌 ID 关联，来源为 [zhangchole 排布助手的 58 张图标样本](https://github.com/zhangchole/virtualCircle-Helper/blob/5e103b5f27a846c16abda65f5ff2e7b24cf3af51/src/card-icons.json)，该项目注明图标取自 [ToRuTyan 配卡器](https://torutyan.github.io/vcircle-corebox/)。图标权利归游戏及相关权利人，不属于本项目 MIT 许可范围。`static/card-icons.json` 提供本机和静态站的内置预览，`static/card-features.js` 供截图识别。更新样本时使用已安装的 Chrome 和 `requirements-browser.txt`，运行 `python build_card_features.py static/card-icons.json` 重新生成 `static/card-features.js`。普通运行、构建和修改卡牌规则无需此步骤。
 - 浏览器学习的图标特征只保存在本机。可选的本地图标特征文件为 `local/icons.json`，缺省时使用空表。请将原始笔记、截图和识别样本保存在已忽略的 `local/` 目录，勿随源码分发。
 - `app.py` 提供本地接口，`static` 为界面。修改规则后等服务自动重载，再刷新页面。
 - 在项目目录运行 `.\.venv\Scripts\python.exe -m unittest -v`。小盘测试枚举所有机体和卡牌摆法（含留空），再逐目标对照求解器。另有全卡固定盘复算、截图校验、随机上界检查、重复卡、路径、三机体和接口测试。
@@ -201,6 +215,8 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 ```sh
 uv run --no-project --python 3.13 python build_pages.py
 uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_test.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_editor_test.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_art_test.py
 ```
 
 脚本在回环地址的项目子目录启动临时静态站，使用独立浏览器会话。多线程测试需要可用的 Service Worker 和至少 3 个逻辑核心。它同时检查禁用隔离、首次加载失败、持续加载失败、非法输入与无解情况。测试数据包括五种目标的小盘、解锁路径、三机体、最低分、全卡库存和演示盘。每个结果都以本机 `rules.score` 复算。对已证最优的结果还比较目标、总星、解锁数和综合基准，允许同分摆法不同。限时综合盘另取各端分项上限的最大值作为统一基准复评。

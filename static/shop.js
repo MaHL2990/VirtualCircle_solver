@@ -2,7 +2,8 @@
 const ShopUI=(()=>{
   const colors={15:'绿',20:'蓝',25:'紫',30:'黄'}
   const prices=cap=>d.prices?.[cap]??data.prices[cap]
-  const price=code=>prices(data.variants[code].cap)
+  const rarity=c=>c.rarityCap??c.cap
+  const price=code=>prices(rarity(data.variants[code]))
 
   function pruneRequired(){
     d.required=d.required.filter(k=>levelCodes(k).some(code=>d.stock[code]||d.shop?.[code]))
@@ -30,10 +31,11 @@ const ShopUI=(()=>{
       const c=data.variants[code],el=document.createElement('div')
       el.className='offer'
       el.innerHTML='<div class="row"><b class="t'+names.indexOf(c.kind)+'">'+c.kind[0]+'</b><strong></strong><button>−</button><span>'+Number(n)+'</span><button>＋</button></div>'+
-        '<div class="row"><span class="price price'+c.cap+'">'+colors[c.cap]+' · '+Number(price(code))+' PT</span>'+
+        '<div class="row"><span class="price price'+rarity(c)+'">'+colors[rarity(c)]+' · '+Number(price(code))+' PT</span>'+
         (c.trait?'<label><input type="checkbox"> 必激活</label>':'')+'</div>'
       const title=el.querySelector('strong')
       title.textContent=c.name+(c.level===1?'':' Lv.'+c.level)
+      if(data.cards[c.name].image)title.prepend(CardPicker.thumbnail(data.cards[c.name].image))
       title.onclick=()=>previewCard(code)
       const [minus,plus]=el.querySelectorAll('button')
       minus.setAttribute('aria-label','减少一张可购'+c.name)
@@ -83,7 +85,7 @@ const ShopUI=(()=>{
       for(const input of $('prices').querySelectorAll('input'))input.value=prices(input.name)
       offers();changed()
     }
-    CardPicker.bind($('shopChoose'),data.cards,updateAdd)
+    CardPicker.bind($('shopChoose'),()=>data.cards,updateAdd)
     $('shopAdd').onclick=()=>{
       const code=levelCodes($('shopChoose').value)[0]
       if(code)editOffer(code,1)
@@ -112,7 +114,7 @@ const ShopUI=(()=>{
       const entries=Object.entries(trade[side])
       if(selling)entries.sort(([a],[b])=>{
         const left=data.variants[a],right=data.variants[b]
-        return left.cap-right.cap||left.level-right.level
+        return rarity(left)-rarity(right)||left.level-right.level
       })
       for(const [code,n] of entries){
         const c=data.variants[code],unit=selling?data.sellPrice:price(code)

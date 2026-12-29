@@ -2,11 +2,16 @@
 
 from collections import Counter
 
-from card_db import VARIANTS
+from card_db import active_library
 
 # 索引使用卡库原生品质上限，手动修改持卡的星数上限不影响单价。
 PRICES = {"15": 60, "20": 120, "25": 360, "30": 720}
 SELL_PRICE = 30
+
+
+def rarity_cap(code):
+    card = active_library.get().variants[code]
+    return card.get("rarityCap", card["cap"])
 
 
 def validate_trade(d):
@@ -22,14 +27,14 @@ def validate_trade(d):
         raise ValueError("价格须为 1 到 99999 的整数，请核对四种品质")
     shop = d.get("shop", {})
     if not isinstance(shop, dict) or not all(
-        code in VARIANTS and type(n) is int and 1 <= n <= 32
-        and str(VARIANTS[code]["cap"]) in PRICES for code, n in shop.items()
+        code in active_library.get().variants and type(n) is int and 1 <= n <= 32
+        and str(rarity_cap(code)) in PRICES for code, n in shop.items()
     ):
         raise ValueError("请检查商店卡名、品质和可买数量（每种 1 至 32 张）")
 
 
 def price(d, code):
-    key = str(VARIANTS[code]["cap"])
+    key = str(rarity_cap(code))
     return d.get("prices", {}).get(key, PRICES[key])
 
 
@@ -48,7 +53,7 @@ def available_stock(d):
     pool = d["stock"].copy()
     limit = spending_limit(d)
     for code, n in d["shop"].items():
-        held, cap = pool.get(code, (0, VARIANTS[code]["cap"]))
+        held, cap = pool.get(code, (0, active_library.get().variants[code]["cap"]))
         # 买同一等级的额外副本，必须先用尽该等级持卡。
         cash = limit - (held * SELL_PRICE if d.get("allowSell") else 0)
         extra = min(n, cash // price(d, code), 32 - held)
@@ -87,8 +92,8 @@ def settle(d, used):
     if count and d.get("allowSell"):
         # 同价回收时先卖低品质、同品质低等级的闲卡，最后按稳定 ID 排序。
         def priority(k):
-            card = VARIANTS[k]
-            return card["cap"], card["level"], card["id"]
+            card = active_library.get().variants[k]
+            return rarity_cap(k), card["level"], card["id"]
 
         for code in sorted(held, key=priority):
             n = min(count, held[code][0] - used.get(code, 0))
@@ -108,7 +113,7 @@ def trade_rank(result):
     trade = result.get("trade")
     if not trade:
         return 0, 0
-    loss = sum((VARIANTS[k]["cap"] - 15) // 5 * n for k, n in trade["sell"].items())
+    loss = sum((rarity_cap(k) - 15) // 5 * n for k, n in trade["sell"].items())
     return -trade["cost"], -loss
 
 
@@ -143,7 +148,7 @@ def constrain_trade(model, d, counts):
     rare = []
     for cap in (15, 20, 25):
         spare = sum(qty - counts[k] + purchases.get(k, 0)
-                    for k, (qty, _) in d["stock"].items() if VARIANTS[k]["cap"] <= cap)
+                    for k, (qty, _) in d["stock"].items() if rarity_cap(k) <= cap)
         higher = model.new_int_var(0, owned, "")
         model.add(SELL_PRICE * (spare + higher) >= cost - d.get("pt", 0))
         rare.append(higher)

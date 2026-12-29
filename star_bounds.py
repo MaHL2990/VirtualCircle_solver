@@ -2,13 +2,14 @@
 
 from collections import Counter
 
-from rules import BOXES, PROGRAMS, VARIANTS, lineup_count
+from card_db import active_library
+from rules import BOXES, lineup_count
 from trade import available_stock
 
 
 def _source(card, size, slots, kinds, stats, ring):
     """假定这一张已摆放，估计它对整盘发出的总星数（包括入盘星）。"""
-    bindings, rules = PROGRAMS[card["id"]]
+    bindings, rules = active_library.get().programs[card["id"]]
     local = {}
     exact = {}
 
@@ -126,7 +127,8 @@ def upper_stars(d):
     size = lineup_count(d)
     stats = {attr: sorted(u[attr] for u in team) for attr in ("logic", "will", "sense")}
     stats["teamSense"] = d.get("teamSense")
-    stock = [(VARIANTS[key], n, cap) for key, (n, cap) in available_stock(d).items()]
+    variants = active_library.get().variants
+    stock = [(variants[key], n, cap) for key, (n, cap) in available_stock(d).items()]
     kinds = Counter()
     for card, n, _ in stock:
         kinds[card["kindId"]] += n

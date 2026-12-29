@@ -9,13 +9,13 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from flask import Flask, jsonify, request, send_file
-from rules import BOXES, CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus
+from rules import BOXES, CARDS, VARIANTS, WEIGHTS, SAMPLE, OBSERVED, box_bonus, VersionMismatch
 from solver import solve
-from card_db import CARD_PATH, DB_VERSION
+from card_db import CARD_PATH, DB_VERSION, DATABASE, compile_library, parse_json
 from trade import PRICES, SELL_PRICE
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 65536
+app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
 app.json.ensure_ascii = False
 lock = threading.Lock()
 
@@ -29,6 +29,7 @@ def index():
 def data():
     return jsonify(
         dbVersion=DB_VERSION,
+        library=DATABASE,
         boxes=BOXES, prices=PRICES, sellPrice=SELL_PRICE,
         cards=CARDS,
         variants=VARIANTS,
@@ -45,17 +46,35 @@ def icons():
     return send_file(path) if path.is_file() else jsonify({})
 
 
+@app.errorhandler(413)
+def request_too_large(_):
+    return jsonify(error="请求超过 1 MiB，请精简自定义卡库并移除图片"), 413
+
+
+@app.post("/card-library")
+def card_library():
+    if not request.is_json:
+        return jsonify(error="请使用 JSON 输入"), 400
+    try:
+        payload = parse_json(request.get_data())
+        if not isinstance(payload, dict) or set(payload) != {"cardOverrides"}:
+            return jsonify(error="请仅提交 cardOverrides 对象"), 400
+        return jsonify(compile_library(payload["cardOverrides"]).view())
+    except ValueError as exc:
+        return jsonify(error=str(exc) if not str(exc).isascii() else "卡库数据格式无效"), 400
+
+
 @app.post("/solve")
 def optimize():
     if not request.is_json:
         return jsonify(error="请使用 JSON 输入"), 400
+    raw = request.get_data()
     if not lock.acquire(blocking=False):
         return jsonify(error="上次搜索仍在进行，请稍候"), 409
     try:
-        payload = request.get_json()
-        if isinstance(payload, dict) and payload.get("dbVersion", DB_VERSION) != DB_VERSION:
-            return jsonify(error="卡库已更新，请刷新页面后重新计算"), 409
-        return jsonify(solve(payload))
+        return jsonify(solve(parse_json(raw)))
+    except VersionMismatch as exc:
+        return jsonify(error=str(exc)), 409
     except (ValueError, KeyError, TypeError, IndexError) as exc:
         msg = (
             str(exc)

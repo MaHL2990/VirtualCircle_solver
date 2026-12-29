@@ -13,7 +13,7 @@ const CardPicker=(()=>{
     if(!indexes.has(cards)){
       indexes.set(cards,Object.entries(cards).map(([name,c])=>{
         const key=normalize(name)
-        const others=[c.kind,c.id,...(c.tags||[])].filter(Boolean).map(normalize)
+        const others=[c.kind,c.id,...(c.tags||[]),...(c.aliases||[])].filter(Boolean).map(normalize)
         return {name,key,short:initials(key),others}
       }))
     }
@@ -37,7 +37,8 @@ const CardPicker=(()=>{
   }
 
   let serial=0
-  function bind(input,cards,onChange,preferred=[]){
+  function bind(input,source,onChange,preferred=[]){
+    const currentCards=()=>typeof source==='function'?source():source
     const id='cardChoices'+(++serial)
     input.type='search'
     input.classList.add('cardSearch')
@@ -85,7 +86,8 @@ const CardPicker=(()=>{
       target.scrollIntoView({block:'nearest'})
     }
     function open(query){
-      const current=Object.hasOwn(cards,input.value)?input.value:''
+      const cards=currentCards()
+      const current=Object.hasOwn(currentCards(),input.value)?input.value:''
       results=search(cards,query,current?[current,...preferred]:preferred)
       if(!list){
         list=document.createElement('div')
@@ -111,6 +113,7 @@ const CardPicker=(()=>{
         row.setAttribute('role','option')
         row.textContent=k
         meta.textContent=(!query&&!current&&preferred.includes(k)?'相似 · ':'')+c.kind+' · '+c.cap+'★'
+        if(c.image)row.prepend(thumbnail(c.image))
         row.append(meta)
         row.onclick=()=>choose(k)
         list.append(row)
@@ -118,20 +121,20 @@ const CardPicker=(()=>{
       position()
       highlight(0)
     }
-    input.onfocus=()=>{input.select();open(Object.hasOwn(cards,input.value)?'':input.value)}
+    input.onfocus=()=>{input.select();open(Object.hasOwn(currentCards(),input.value)?'':input.value)}
     input.onclick=()=>{if(!list)input.onfocus()}
     input.onblur=close
     input.oncompositionstart=()=>{composing=true}
     input.oncompositionend=()=>{composing=false;input.oninput()}
     input.oninput=()=>{
-      onChange(!composing&&Object.hasOwn(cards,input.value)?input.value:'')
+      onChange(!composing&&Object.hasOwn(currentCards(),input.value)?input.value:'')
       if(!composing&&document.activeElement===input)open(input.value)
     }
     input.onkeydown=e=>{
       if(composing||e.isComposing||e.keyCode===229)return
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){
         e.preventDefault()
-        if(!list)open(Object.hasOwn(cards,input.value)?'':input.value)
+        if(!list)open(Object.hasOwn(currentCards(),input.value)?'':input.value)
         else highlight(active+(e.key==='ArrowDown'?1:-1))
       }else if(e.key==='Enter'&&list){
         e.preventDefault()
@@ -142,5 +145,13 @@ const CardPicker=(()=>{
       }
     }
   }
-  return {bind,search}
+  function thumbnail(image){
+    const img=new Image()
+    img.alt=''
+    img.src=image
+    img.className='cardThumb'
+    if(CardArt.isBuiltin(image))img.classList.add('artBuiltin')
+    return img
+  }
+  return {bind,search,thumbnail}
 })()

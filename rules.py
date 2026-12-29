@@ -1,8 +1,12 @@
 """芯盒几何、数据检查、按实盘逐卡结算。格子以 A1=0 开始，按行排列。"""
 
 from collections import Counter
+from contextlib import contextmanager
 
-from card_db import CARDS, VARIANTS, PROGRAMS, CARD_PATH, DATABASE, DB_VERSION
+from card_db import (
+    CARDS, VARIANTS, PROGRAMS, CARD_PATH, DATABASE, DB_VERSION,
+    DEFAULT_LIBRARY, active_library, compile_library,
+)
 from card_lang import BINARY, MAX_TEAM_SENSE
 from trade import settle, validate_trade
 
@@ -111,15 +115,38 @@ def _plan(program):
     return local, steps
 
 
-_PLANS = {key: _plan(program) for key, program in PROGRAMS.items()}
+_PLANS = DEFAULT_LIBRARY.plans
+_PLANS.update({key: _plan(program) for key, program in PROGRAMS.items()})
+
+
+class VersionMismatch(ValueError):
+    """客户端还在使用其他版本的卡库。"""
+
+
+@contextmanager
+def using_library(d):
+    """按请求绑定本次求解所用的规则、实盘结算和交易数据，异常时也恢复。"""
+    check(isinstance(d, dict))
+    library = compile_library(d.get("cardOverrides", {}))
+    if d.get("dbVersion", library.version) != library.version:
+        raise VersionMismatch("卡库版本已更新，请刷新页面后重新计算")
+    if library is not DEFAULT_LIBRARY:
+        library.plans.update(_PLANS)
+        library.plans.update({k: _plan(library.programs[k]) for k in d["cardOverrides"]})
+    token = active_library.set(library)
+    try:
+        yield library
+    finally:
+        active_library.reset(token)
 
 
 class _Board:
     """局面快照仅属于本次 score 调用，不在求解任务之间共享计算状态。"""
-    def __init__(self, placed, grid, team, team_sense):
+    def __init__(self, placed, grid, team, team_sense, library):
         self.team = team
         self.team_sense = team_sense
-        self.cards = {p: VARIANTS[k] for p, k in placed.items()}
+        self.plans = library.plans
+        self.cards = {p: library.variants[k] for p, k in placed.items()}
         self.kinds = {}
         self.local = {}
         self.occupied = self.special = 0
@@ -132,7 +159,7 @@ class _Board:
 
     def distribute(self, p, near, sources):
         self.p, self.card, self.near = p, self.cards[p], near
-        local, steps = _PLANS[self.card["id"]]
+        local, steps = self.plans[self.card["id"]]
         self.local.clear()
         for k, expr in local:
             self.local[k] = expr(self)
@@ -302,18 +329,17 @@ def validate(d):
         check(a.get("highest", "") in [""] + TYPES, "技能要求无效")
         check(isinstance(a["base"], list) and len(a["base"]) == 4 and all(num(x) for x in a["base"]))
     check(isinstance(d["stock"], dict))
+    variants = active_library.get().variants
     for name, (n, cap) in d["stock"].items():
         check(
-            name in VARIANTS and num(n, 32) and n and num(cap, 99) and cap, "请检查卡名、数量和星数上限"
+            name in variants and num(n, 32) and n and num(cap, 99) and cap, "请检查卡名、数量和星数上限"
         )
     validate_trade(d)
     offered = d["stock"].keys() | d.get("shop", {}).keys()
+    offered_traits = {variants[c]["name"] for c in offered if variants[c]["trait"]}
     check(
         isinstance(d["required"], list)
-        and all(
-            k in CARDS and CARDS[k]["trait"] and any(VARIANTS[c]["name"] == k for c in offered)
-            for k in d["required"]
-        ),
+        and all(k in offered_traits for k in d["required"]),
         "必选特性必须属于持有或商店可买的特性卡",
     )
 
@@ -361,10 +387,12 @@ def score(d, units, placed, extra):
         growth_stars = min(5, value // growth["step"])
     adjacent = {p: [i for i, q in units.items() if BLOCK[q].intersection(N4[p])] for p in placed}
     sources = {p: {} for p in placed}
-    kind = {p: VARIANTS[k]["kind"] for p, k in placed.items()}
-    frame = _Board(placed, d["grid"], team, sense)
+    library = active_library.get()
+    variants = library.variants
+    kind = {p: variants[k]["kind"] for p, k in placed.items()}
+    frame = _Board(placed, d["grid"], team, sense, library)
     for p, code in placed.items():
-        card = VARIANTS[code]
+        card = variants[code]
         near = adjacent[p]
         row = sources[p]
         if card["base"]:
@@ -385,7 +413,7 @@ def score(d, units, placed, extra):
         frame.distribute(p, near, sources)
     cards, traits = {}, []
     for p, code in placed.items():
-        card = VARIANTS[code]
+        card = variants[code]
         name = card["name"]
         raw = sum(sources[p].values())
         cap = d["stock"][code][1] if code in d["stock"] else card["cap"]
@@ -411,7 +439,7 @@ def score(d, units, placed, extra):
         hits = [q for q in placed if i in adjacent[q]]
         buffs = Counter()
         for q in hits:
-            buffs.update(VARIANTS[placed[q]]["bonuses"])
+            buffs.update(variants[placed[q]]["bonuses"])
         if box == "区域骑士" and any(d["grid"][q] in "TS" for q in BLOCK[p]):
             buffs["区域联动驻场增伤"] = 200
         # 百分比先作用于基础面板，再加芯盒固定值。保留千分之一点。

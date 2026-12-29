@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import re
-from decimal import Decimal
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from card_lang import compile_card, require
@@ -204,15 +206,32 @@ def _register(db, key, card, cards, table, programs):
             level=level, base=stars, bonuses=_buffs(lev["bonuses"], db["stats"]),
             rule=rule, cap=cap, trait=bool(trait),
         )
+        if "cap" in card:
+            table[code]["rarityCap"] = db["rarities"][rarity]["cap"]
     lowest = min(x["level"] for x in card["levels"])
     first = name if lowest == 1 else f"{name}@{lowest}"
     cards[name] = dict(table[first], trait=trait)
 
 
+def parse_json(data):
+    """卡库文件、编辑器与求解请求采用同一套键及数值检查。"""
+    try:
+        return json.loads(data, object_pairs_hook=_distinct, parse_float=_number, parse_constant=_number)
+    except (json.JSONDecodeError, UnicodeError, InvalidOperation, RecursionError) as exc:
+        raise ValueError("JSON 格式、数值或嵌套层数无效") from exc
+
+
+def _register_cards(db, entries, cards, table, programs):
+    for key, card in entries.items():
+        try:
+            _register(db, key, card, cards, table, programs)
+        except ValueError as exc:
+            raise ValueError(f"cards[{key}] {card['name']} / {exc}") from exc
+
+
 def load_database(path):
     data = Path(path).read_bytes()
-    db = json.loads(data.decode("utf-8-sig"), object_pairs_hook=_distinct,
-                    parse_float=_number, parse_constant=_number)
+    db = parse_json(data.decode("utf-8-sig"))
     _check(db, SCHEMA, "卡库")
     require(set(db["requires"]) == {"placement.v1", "traits.v1"}, "卡库能力缺失或不受支持")
     require(db["curveDefaults"]["step"] == 50, "当前页面仅支持步长为 50 的特性曲线")
@@ -227,13 +246,95 @@ def load_database(path):
             require((code == panel) == (name == label), f"属性 {panel} 必须对应 {label}")
         require((name in ("协同", "积极")) == (stat["unit"] == "points"), f"{name} 属性单位不兼容")
     cards, table, programs = {}, {}, {}
-    for key, card in db["cards"].items():
-        try:
-            _register(db, key, card, cards, table, programs)
-        except ValueError as exc:
-            raise ValueError(f"cards[{key}] {card['name']} / {exc}") from exc
+    _register_cards(db, db["cards"], cards, table, programs)
     version = f"{db['id']}@{db['revision']}:{hashlib.sha256(data).hexdigest()}"
     return db, cards, table, programs, version
 
 
 DATABASE, CARDS, VARIANTS, PROGRAMS, DB_VERSION = load_database(CARD_PATH)
+
+
+@dataclass(frozen=True)
+class CardLibrary:
+    cards: dict
+    variants: dict
+    programs: dict
+    version: str
+    plans: dict = field(default_factory=dict)
+
+    def view(self):
+        return dict(dbVersion=self.version, cards=self.cards, variants=self.variants)
+
+
+# 每个线程、异步任务单独选库，默认库也供 /data 和静态打包直接读取。
+DEFAULT_LIBRARY = CardLibrary(CARDS, VARIANTS, PROGRAMS, DB_VERSION)
+active_library = ContextVar("active_library", default=DEFAULT_LIBRARY)
+
+MAX_OVERRIDE_BYTES = 512 * 1024
+RESERVED_NAMES = {
+    "__proto__", "prototype", "constructor", "hasOwnProperty", "isPrototypeOf",
+    "propertyIsEnumerable", "toString", "toLocaleString", "valueOf",
+    "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
+}
+INVALID_NAME = re.compile(r"""[@<>&"'\\\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]""")
+
+
+def _check_overrides(overrides):
+    require(type(overrides) is dict, "cardOverrides 必须为以卡牌 ID 为键的对象")
+    require(len(overrides) <= 128, "自定义及修改的卡牌合计不能超过 128 张")
+    require(all(type(k) is str and len(k) <= 96 for k in overrides), "卡牌 ID 须为 1～96 字符")
+    try:
+        raw = json.dumps(overrides, sort_keys=True, ensure_ascii=False, allow_nan=False,
+                         separators=(",", ":")).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError("自定义卡库包含无效字符、数值或过深嵌套") from exc
+    require(len(raw) <= MAX_OVERRIDE_BYTES, "自定义卡库不能超过 512 KiB，请勿包含图片")
+    # 先检查字段类型，后面的数量限制和编译器才可安全访问嵌套对象。
+    _check(overrides, SCHEMA["properties"]["cards"], "自定义卡库")
+    expanded = 0
+    for key, card in overrides.items():
+        name = card["name"]
+        require(len(name) <= 48 and name == name.strip() and name not in RESERVED_NAMES
+                and not INVALID_NAME.search(name),
+                f"{key} 卡名须为 1～48 字，不能有首尾空白、保留名或 @、尖括号、引号等特殊字符")
+        require(len(card["levels"]) <= 99, f"{key} 等级数量超过 99")
+        require(len(card["rules"]) <= 32, f"{key} 规则超过 32 条")
+        require(sum(len(rule["effects"]) for rule in card["rules"]) <= 64,
+                f"{key} 效果超过 64 条")
+        # 这些内容会随每级变体重复输出，不能仅按原始 JSON 大小限制。
+        repeated = [card.get("tags"), card.get("let"), card["rules"]]
+        expanded += len(card["levels"]) * len(json.dumps(repeated, ensure_ascii=False).encode("utf-8"))
+        require(expanded <= 4 * 1024 * 1024, "按等级展开的自定义规则过大，请精简规则或减少等级")
+    return raw
+
+
+def _editor_error(exc):
+    """保留精确数据路径，同时用从 1 开始的序号指明表单位置。"""
+    message = str(exc)
+    match = re.search(r"rules\[(\d{1,6})\](?:\(\w+\))?(?:\.effects\[(\d{1,6})\])?(?:\.(\w+))?", message)
+    if not match:
+        return message
+    i, j, field = match.groups()
+    where = f"第 {int(i) + 1} 条规则"
+    if j is not None:
+        where += f"的第 {int(j) + 1} 个效果"
+    label = {"when": "触发条件", "to": "加星对象", "value": "加星数值", "op": "动作", "id": "编号"}
+    return f"{where}{label.get(field, '')}有误。{message}"
+
+
+def compile_library(overrides):
+    """合并整个草稿后再解析引用。无文件写入，无跨请求缓存。"""
+    if type(overrides) is dict and not overrides:
+        return DEFAULT_LIBRARY
+    try:
+        raw = _check_overrides(overrides)
+        db = {**DATABASE, "cards": {**DATABASE["cards"], **overrides}}
+        # 旧规则只按 ID 引用其他卡，每个内置 ID 仍存在，故可复用未改动的编译结果。
+        cards = {n: c for n, c in CARDS.items() if c["id"] not in overrides}
+        variants = {n: c for n, c in VARIANTS.items() if c["id"] not in overrides}
+        programs = PROGRAMS.copy()
+        _register_cards(db, overrides, cards, variants, programs)
+    except ValueError as exc:
+        raise ValueError(_editor_error(exc)) from exc
+    version = DB_VERSION + "+" + hashlib.sha256(raw).hexdigest()
+    return CardLibrary(cards, variants, programs, version)

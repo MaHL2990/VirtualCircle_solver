@@ -32,6 +32,7 @@
     e.target.value=''
   }
   document.addEventListener('paste',e=>{
+    if($('cardEditor').open)return
     const image=[...e.clipboardData.items].find(item=>item.type.startsWith('image/'))
     if(image){e.preventDefault();scan(image.getAsFile())}
   })
@@ -199,6 +200,8 @@
       if(offer)cap.className='unitPrice'
       else{
         for(const [n,desc] of [[0,'上限'],[15,'绿 15'],[20,'蓝 20'],[25,'紫 25'],[30,'黄 30']])cap.add(new Option(desc,n))
+        if(g.name)g.cap=data.cards[g.name]?.cap||g.cap
+        if(g.cap&&![...cap.options].some(o=>+o.value===g.cap))cap.add(new Option(g.cap+'★',g.cap))
         cap.value=g.cap
       }
       const count=document.createElement('input')
@@ -211,7 +214,7 @@
       thumb.title=name.title
       const refresh=()=>{
         if(offer){
-          g.cap=data.cards[g.name]?.cap||0
+          g.cap=data.cards[g.name]?.rarityCap??data.cards[g.name]?.cap??0
           g.priceEl=cap
         }else g.cap=Number(cap.value)
         g.n=Number(count.value)
@@ -224,7 +227,11 @@
       CardPicker.bind(name,data.cards,k=>{
         g.name=k
         if(k){
-          if(!offer)cap.value=data.cards[k].cap
+          if(!offer){
+            const limit=data.cards[k].cap
+            if(![...cap.options].some(o=>+o.value===limit))cap.add(new Option(limit+'★',limit))
+            cap.value=limit
+          }
           g.origin='已修正'
         }
         refresh()
@@ -368,7 +375,7 @@
         for(const item of g.items){
           if(item.name===g.name&&item.origin==='图标')continue
           learned=learned.filter(([k,v])=>CardScan.diff(item.code,v)>(k===g.name ? .08 : .025))
-          learned.unshift([g.name,item.code])
+          learned.unshift([g.name,item.code,data.cards[g.name].id])
         }
       }
       learned=learned.slice(0,150)

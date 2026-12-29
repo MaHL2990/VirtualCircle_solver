@@ -1,0 +1,151 @@
+#editCards{display:inline-flex;align-items:center;gap:6px;color:#533cc9;border-color:#cec6fa}
+.cardThumb{width:27px;height:27px;object-fit:contain;vertical-align:middle;background:#bfc0d2;border-radius:6px;flex:none}
+.row .cardThumb{margin-right:6px}
+#stock strong,#shop strong,.cardChoices>div{overflow-wrap:anywhere;white-space:normal}
+#board .card{white-space:normal;min-height:0;overflow:hidden}
+#board .card strong{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#board .card:has(img){display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;container-type:size}
+#board .card .cardThumb{height:40%;width:auto;max-width:75%;border-radius:4px}
+#board .card:has(img) :is(strong,b){font-size:min(21cqh,14px)}
+.cardChoices small{margin-left:auto;flex:none}
+@media(max-width:920px){header{flex-wrap:wrap;height:auto;padding-block:12px;gap:7px}#saved{order:5;width:100%}h1{margin-right:auto}}
+@media(max-width:680px){header h1{width:100%;flex:none}header .logo,#editCards svg{display:none}header button{padding:5px 6px;font-size:12px}header #importBtn{order:0}}
+body:has(#cardEditor[open]){overflow:hidden}
+#cardEditor{
+  --line:#e6e6ef;--soft:#f7f8fc;--ink:#292940;--violet:#543bc4;
+  width:min(1080px,96vw);height:min(800px,94dvh);max-width:none;max-height:none;
+  color:var(--ink);padding:0;border:0;border-radius:19px;overflow:hidden;box-shadow:0 25px 95px #1411304a
+}
+#cardEditor[open]{display:flex;flex-direction:column}
+#cardEditor::backdrop{background:rgb(23 20 54 / 53%)}
+#cardEditor :is(button,input,select):focus-visible{outline:2px solid #8369f1;outline-offset:1px}
+#cardEditor button{font-size:13px}
+#cardEditor :is(input:not([type=checkbox]),select){width:100%;height:36px;margin:0;padding:6px 10px;border-radius:8px;font-size:14px;color:#24263e;background:white}
+#cardEditor :is(input,select):invalid{border-color:#d46880}
+#cardEditor label{font-size:13px;color:#5b6077;display:grid;gap:4px}
+#cardEditor .cePrimary{background:var(--purple);color:#fff;border-color:var(--purple);padding:8px 15px}
+#cardEditor .cePrimary:hover:enabled{background:var(--violet)}
+.ceHead,.ceBottom,.ceHeading,.ceRuleHead,.ceRuleFoot,.ceIntro,.ceParam,.ceActions,.ceTransfer,.ceStrip{display:flex;gap:9px;align-items:center}
+.ceHead{padding:14px 21px 14px 24px;border-bottom:1px solid var(--line)}
+.ceHead h2{font-size:19px;margin:0}
+#ceCount{font-size:13px;color:var(--muted)}
+#ceNew,#ceCopy,.ceRuleHead>b+button{margin-left:auto}
+#cardEditor #ceClose{font:26px/32px Arial;color:#6e7083;border:none;padding:0;width:33px;margin-left:6px}
+.ceBody{flex:1;min-height:0;display:grid;grid-template-columns:247px minmax(0,1fr)}
+.ceSide,.ceWork{display:flex;flex-direction:column;min-height:0;min-width:0}
+.ceSide{border-right:1px solid var(--line);padding:18px 14px 0;background:#f8f9fd}
+#cardEditor #ceSearch{flex:none;font-size:13px}
+#ceFilters{gap:3px;background:#ebecf4;border-radius:9px;padding:3px;margin:11px 0}
+#ceFilters button{flex:1;padding:4px 0;border:0;color:var(--muted);font-size:12px;background:transparent}
+#ceFilters [aria-pressed=true]{background:white;color:var(--violet);box-shadow:0 1px 4px #241d5920;border-radius:6px}
+#ceList,#ceScroll,#ceMessage,.ceTable{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cdcfe0 transparent}
+#ceList{flex:1;min-height:0;margin-right:-7px;padding-right:5px}
+#ceList .ceEntry{width:100%;display:flex;gap:10px;align-items:center;border:1px solid transparent;padding:8px 10px;margin:1px 0;font-size:14px;font-weight:500;background:transparent}
+#ceList .ceEntry:hover{background:#efeff9}
+#ceList .ceEntry[aria-current=true]{color:var(--violet);font-weight:700;background:#ede9ff;border-color:#d9d1fc}
+.ceKind{display:inline-block;flex:none;width:28px;line-height:28px;text-align:center;font-size:13px;font-weight:700;border-radius:7px;background:var(--light);color:var(--ink)}
+.ceEntryName{overflow:hidden;text-overflow:ellipsis}
+.ceMark{font-size:11px;color:var(--violet);padding:1px 4px;background:#e8e2ff;border-radius:4px}
+.ceDot{width:8px;height:8px;border-radius:50%;flex:none;margin-left:auto;background:var(--rarity,#9393a7)}
+.green{--rarity:#40b884}.blue{--rarity:#56a2ec}.purple{--rarity:#9a68e6}.orange{--rarity:#eeb12c}
+#ceFields select[aria-label=品质]{border-left:5px solid var(--rarity)}
+.ceTransfer{padding:15px 0;border-top:1px solid var(--line)}
+.ceTransfer button{padding-inline:5px;flex:1;color:#53596e}
+#ceScroll{flex:1;min-height:0;padding:18px 26px}
+#ceName{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ceOrigin{flex:none;color:var(--violet);background:#f0edff;font-size:12px;padding:2px 7px;border-radius:5px}
+#ceRemove,#cardEditor .ceDanger{color:#af405d}
+#ceBrowse{display:none}
+.ceBasic{display:grid;grid-template-columns:124px minmax(0,1fr);gap:22px;margin-top:17px}
+#ceFields{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;align-content:start}
+.ceWide{grid-column:1/-1}
+#ceTabs{position:sticky;top:-18px;z-index:1;margin:12px 0 14px;background:white;border-bottom:1px solid var(--line);gap:25px}
+#cardEditor #ceTabs button{font-size:14px;font-weight:600;color:#67697e;border-radius:0;padding:12px 0;border:none;border-bottom:3px solid transparent;background:none}
+#cardEditor #ceTabs button:hover,#cardEditor #ceTabs [aria-pressed=true]{color:var(--violet);border-color:var(--purple)}
+.ceIntro{justify-content:space-between;color:var(--muted);font-size:13px;margin:12px 0}
+#cardEditor .ceIntro select{width:auto}
+#cardEditor .ceAccent{color:var(--violet);border-color:#d8d0ff;background:#f7f5ff}
+.ceRule{border:1px solid #dfe1ee;border-radius:13px;background:white;margin:0 0 14px;overflow:hidden}
+.ceRuleHead{padding:8px 13px 8px 17px;background:var(--soft);border-bottom:1px solid var(--line);gap:4px}
+.ceRuleHead b{font-size:14px}
+#cardEditor .ceLink{padding:4px 8px;border:none;background:transparent;color:var(--violet)}
+#cardEditor .ceLink:hover:not(:disabled),#cardEditor .ceLink[aria-pressed=true]{background:#e9e3ff}
+#cardEditor .ceLink:disabled{opacity:.32}
+#cardEditor .ceRuleHead input{width:150px;margin-right:auto}
+.ceExpr{display:grid;align-items:center;grid-template-columns:78px minmax(0,1fr);gap:6px;margin:11px 16px}
+.ceLabel{font-size:13px;color:#595e76}
+#cardEditor button.cePick{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:8px;color:#2e3048;min-height:39px;white-space:normal;padding:7px 10px;font-weight:500;font-size:14px;background:#fafafe;border-color:#e6e6f0}
+#cardEditor button.cePick:hover{background:#f7f5ff;border-color:#bbaef7}
+.ceMeaning{overflow-wrap:anywhere}
+.ceUnknown .ceMeaning{color:#9e6316}
+.ceFx{color:var(--violet);font-weight:600;font-size:12px;flex:none;border-left:1px solid #dfdcee;padding-left:11px}
+.ceFx:before{content:"ƒx";font:italic 600 15px Georgia;margin-right:6px}
+.ceExpr input{display:none;grid-column:2;font-family:Consolas,monospace}
+.ceManual .ceExpr input{display:block}
+.ceEffect{position:relative}
+.ceEffect+.ceEffect{border-top:1px dashed var(--line)}
+.ceEffect:has(>button){padding-right:30px}
+.ceEffect>button{position:absolute;top:4px;right:10px}
+.ceRuleFoot{padding:0 12px 9px;justify-content:space-between;align-items:start}
+.ceRuleFoot details{margin:4px 5px 0 0;text-align:right}
+.ceRuleFoot summary{color:var(--muted)}
+#cardEditor .ceRuleFoot input{margin-top:6px}
+.ceRuleFoot p{font-size:12px}
+.ceEmpty{text-align:center;margin:20px 0}
+.ceTable table{border-collapse:collapse;width:100%;font-size:13px;text-align:center}
+.ceTable :is(td,th){padding:4px;white-space:nowrap}
+.ceTable th{color:#676b80;background:var(--soft);height:36px}
+.ceTable td{border-bottom:1px solid var(--line);min-width:65px}
+.ceTable td:first-child{color:var(--violet)}
+#cardEditor .ceTable input{min-width:76px;height:32px;text-align:center}
+.ceActions,.ceParam,.ceMeta{margin:12px 0}
+.ceParam{align-items:end}
+.ceParam label{flex:1;overflow-wrap:anywhere}
+.ceMeta{display:grid;gap:12px}
+#cardEditor .ceCheck{display:flex;align-items:center;font-size:15px;color:#35344b;font-weight:600}
+.ceBottom{border-top:1px solid var(--line);padding:13px 24px;background:white}
+#ceMessage{flex:1;max-height:84px;font-size:13px;overflow-wrap:anywhere;color:var(--muted)}
+#ceMessage.ceGood{color:#167459}
+#ceMessage.ceError{color:#ac304b}
+@media(max-width:820px){
+  .ceBody{grid-template-columns:205px minmax(0,1fr)}
+  .ceSide{padding:12px 9px 0}
+  #ceScroll{padding:12px 15px}
+  #ceTabs{top:-12px}
+  .ceBottom{padding:12px}
+  .ceBasic{gap:12px;grid-template-columns:110px minmax(0,1fr)}
+}
+@media(max-width:725px){
+  #cardEditor{width:100%;height:100dvh;border-radius:0}
+  .ceHead{padding:10px 12px;gap:6px}
+  .ceHead h2{font-size:17px}
+  #ceBrowse{display:block}
+  .ceHeading{gap:6px}
+  #ceName{font-size:16px}
+  #ceOrigin{display:none}
+  .ceHeading button{padding:6px}
+  .ceBody{grid-template-columns:minmax(0,1fr)}
+  #cardEditor:not(.browsing) .ceSide,#cardEditor.browsing .ceWork{display:none}
+  #cardEditor.browsing #ceClose{color:var(--violet)}
+  #cardEditor #ceTabs{gap:0;justify-content:space-between}
+  #cardEditor #ceTabs button{font-size:13px}
+  .ceRuleHead{padding:7px 8px;gap:0}
+  .ceExpr{grid-template-columns:57px minmax(0,1fr);margin:9px}
+  .ceFx:before{display:none}
+  #cardEditor button.cePick{padding:6px 7px;font-size:13px}
+  .ceBasic{grid-template-columns:95px minmax(0,1fr);margin-top:12px;align-items:center}
+  #ceFields{grid-template-columns:minmax(58px,.8fr) minmax(97px,1.2fr);gap:6px}
+  #cardEditor #ceFields select{padding:4px 2px;font-size:13px}
+  #cardEditor #ceFields label{font-size:12px}
+  #cardEditor .ceBottom{flex-wrap:wrap;justify-content:end;gap:7px;padding:9px 13px}
+  #ceMessage{flex:1 0 100%;font-size:12px;max-height:60px}
+  #ceScroll{padding-inline:11px}
+  .ceIntro{font-size:12px}
+}
+@media(max-width:365px){
+  #ceCount{display:none}
+  .ceBasic{grid-template-columns:86px minmax(0,1fr);gap:8px}
+  #cardEditor .ceLink{padding-inline:5px}
+  .ceHeading button{font-size:12px}
+  .ceFx{padding-left:4px;font-size:11px}
+}

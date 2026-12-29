@@ -3,11 +3,15 @@ const names=['破招','格挡','会心','闪避'], keys=['box','budget','count',
 const scoreLabels={top3:'最高三项',min:'最低项',attack:'攻击',pressure:'抗压',traits:'特性'}
 const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
 const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。'}
-const key=()=> 'xuhuan.v2.'+data.dbVersion, coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
+// 自定义卡库反复编辑时复用同一存档位置，记录完整版本，避免每次保存都多留一份对局。
+const gameKey=v=>'xuhuan.v2.'+v.replace(/\+.*/, '+custom')
+const gameRecord=(game,v)=>JSON.stringify({d:game,dbVersion:v,example,defaultSeconds:data.sample.seconds})
+const coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
 const fresh=()=>({logic:0,will:0,sense:0,base:[0,0,0,0],attack:40,pressure:400,highest:''})
 let data,d,r,brush='O',editing=true,example=true,version=0,cache={}
 function savedGame(storage,version){
-  const current=storage.getItem('xuhuan.v2.'+version)
+  const current=storage.getItem(gameKey(version))
+  if(version.includes('+'))return current&&JSON.parse(current).dbVersion===version?current:null
   if(current!==null)return current
   // 内置卡库第 2 版只改感知语义。仅有一个来源时沿用第 1 版输入，原存档保留。
   if(version.startsWith('vcircle.base@2:')){
@@ -30,7 +34,11 @@ function restoreGrid(box,grid){
   return old[box]===grid?data.boxes[box].pve:grid
 }
 function save(){
-  try{localStorage.setItem(key(),JSON.stringify({d,example,defaultSeconds:data.sample.seconds}));$('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'}
+  try{
+    if(data.cardOverrides&&!CardEditor.current())throw Error('卡库已更新')
+    localStorage.setItem(gameKey(data.dbVersion),gameRecord(d,data.dbVersion))
+    $('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'
+  }
   catch{$('saved').textContent='浏览器未允许保存'}
 }
 function status(msg,bad=false){
@@ -158,6 +166,7 @@ function stock(){
       '<div class="row"><select class="level" ></select><label>上限 <input type="number" min="1" max="99" value="'+cap+'"></label>'+
       (c.trait?'<label><input type="checkbox"> 必激活</label>':'')+'</div>'
     el.querySelector('strong').textContent=k
+    if(data.cards[k].image)el.querySelector('strong').prepend(CardPicker.thumbnail(data.cards[k].image))
     el.querySelector('strong').onclick=()=>previewCard(code)
     const level=el.querySelector('select')
     level.setAttribute('aria-label','调整一张'+k+'的等级')
@@ -225,7 +234,9 @@ function showCard(code){
   $('traitInfo').textContent=c.trait?traitText(data.cards[k],logic):''
   const existing=levelCodes(k).find(key=>d.stock[key])
   $('cap').disabled=!!existing
-  $('cap').value=existing?d.stock[existing][1]:c.cap
+  const cap=existing?d.stock[existing][1]:c.cap
+  if($('cap').options&&![...$('cap').options].some(o=>Number(o.value)===cap))$('cap').add(new Option(cap+'★',cap))
+  $('cap').value=cap
 }
 // 原表每 50 点采样一次，省略末尾重复值。按 32 位小数还原定点数，避免在取整边界多算一点。
 function traitValue(values,logic){
@@ -288,6 +299,9 @@ function draw(){
       b.className+=' card t'+names.indexOf(data.cards[a.name].kind)
       b.innerHTML='<strong></strong><b>'+a.star+'★</b>'
       b.querySelector('strong').textContent=a.name
+      b.title+=' · '+a.name+' Lv.'+data.variants[a.code].level+' · '+a.star+'★'
+      const image=data.cards[a.name].image
+      if(image)b.prepend(CardPicker.thumbnail(image))
       b.onclick=()=>detail(p)
     }else b.textContent=state==='X'?'×':active.has(p)?'':edge?'+':'·'
     if(show&&r.unlock.includes(p))b.classList.add('new')
@@ -302,7 +316,7 @@ function rememberResult(mode,result){
   // 同星优先少解锁，再比较买入开销和卖出卡牌的品质。
   const rank=a=>37*a.total-a.unlock.length
   const cost=a=>a.trade?.cost??0
-  const sold=a=>Object.entries(a.trade?.sell??{}).reduce((n,[code,qty])=>n+qty*(data.variants[code].cap-15)/5,0)
+  const sold=a=>Object.entries(a.trade?.sell??{}).reduce((n,[code,qty])=>n+qty*((data.variants[code].rarityCap??data.variants[code].cap)-15)/5,0)
   if(prev&&rank(prev)>rank(result))return cache[mode]
   if(prev&&rank(prev)===rank(result)){
     const diff=cost(prev)-cost(result)||sold(prev)-sold(result)
@@ -381,6 +395,7 @@ async function run(){
   status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
     const input={...solveInput(),dbVersion:data.dbVersion}
+    if(data.cardOverrides)input.cardOverrides=data.cardOverrides
     let result
     if(window.solveInBrowser){
       result=await window.solveInBrowser(input,threads=>{
@@ -400,6 +415,60 @@ async function run(){
   }
   finally{$('solve').disabled=false;$('solve').textContent='计算推荐摆法'}
 }
+function catalogLevels(db){
+  const levels=new Map(Object.keys(db.cards).map(name=>[name,[]]))
+  for(const [code,c] of Object.entries(db.variants))levels.get(c.name).push(code)
+  for(const codes of levels.values())codes.sort((a,b)=>db.variants[a].level-db.variants[b].level)
+  return levels
+}
+// 对局按名称存卡。编辑时用稳定 ID 和等级迁移，避免更名后误换成另一张同名卡。
+function installCatalog(next,persist){
+  next.levels=catalogLevels(next)
+  const byId=new Map(Object.values(next.cards).map(c=>[c.id,c]))
+  const lookup=(name,source=data)=>byId.get(source.cards[name]?.id)
+  const removed=new Set()
+  function migrate(game,live,source=data){
+    const stock={},shop={},required=[]
+    for(const [from,to] of [[game.stock,stock],[game.shop||{},shop]]){
+      for(const [code,item] of Object.entries(from)){
+        const old=source.variants[code],card=byId.get(old.id)
+        const key=card&&next.levels.get(card.name).find(k=>next.variants[k].level===old.level)
+        if(!key){if(live)removed.add(old.name+' Lv.'+old.level);continue}
+        to[key]=Array.isArray(item)?[item[0],item[1]===old.cap?card.cap:item[1]]:item
+      }
+    }
+    for(const name of game.required||[]){
+      const c=lookup(name,source)
+      if(c?.trait&&next.levels.get(c.name).some(k=>stock[k]||shop[k]))required.push(c.name)
+      else if(live)removed.add(name+'的必激活要求')
+    }
+    return {...game,stock,shop,required}
+  }
+  const original=data.original
+  const sample=migrate(original.sample,false,original),game=d&&migrate(d,true)
+  if(removed.size&&!confirm('以下内容会从本局移除，是否继续？\n'+[...removed].join('、')))return false
+  const picks=['choose','shopChoose'].map(id=>lookup($(id).value)?.name||'')
+  if(game){
+    // 先写入映射后的对局，卡库写入失败时还原对局。两项成功之后才切换页面数据。
+    const key=gameKey(next.dbVersion),previous=localStorage.getItem(key)
+    try{localStorage.setItem(key,gameRecord(game,next.dbVersion))}
+    catch{throw Error('无法保存对局，请检查浏览器存储空间。原卡库未改变。')}
+    try{persist()}catch(e){
+      if(previous===null)localStorage.removeItem(key)
+      else localStorage.setItem(key,previous)
+      throw e
+    }
+  }else persist()
+  Object.assign(data,next,{sample})
+  if(game){
+    d=game
+    $('choose').value=picks[0]
+    $('shopChoose').value=picks[1]
+    delete $('previewLevel').dataset.card
+    form()
+  }
+  return true
+}
 async function init(){
   const response=await fetch(window.solveInBrowser?'data.json':'/data',{cache:'no-cache'})
   if(!response.ok)throw Error('Data request failed: '+response.status)
@@ -409,9 +478,9 @@ async function init(){
     return
   }
 
-  data.levels=new Map(Object.keys(data.cards).map(name=>[name,[]]))
-  for(const [code,c] of Object.entries(data.variants))data.levels.get(c.name).push(code)
-  for(const codes of data.levels.values())codes.sort((a,b)=>data.variants[a].level-data.variants[b].level)
+  data.original={sample:data.sample,cards:data.cards,variants:data.variants}
+  data.levels=catalogLevels(data)
+  const libraryError=data.library&&await CardEditor.init(data,installCatalog)
   ShopUI.init()
   const w=data.weights
   for(const [k,label] of Object.entries(scoreLabels)){
@@ -444,7 +513,7 @@ async function init(){
     changed()
     status('已套用'+d.box+(pattern?'底纹':$(id).textContent+'盘面')+'。请核对剩余解锁次数。')
   }
-  CardPicker.bind($('choose'),data.cards,()=>showCard())
+  CardPicker.bind($('choose'),()=>data.cards,()=>showCard())
   $('previewLevel').onchange=$('previewLogic').oninput=()=>{
     showCard(levelCodes($('choose').value).find(key=>data.variants[key].level===Number($('previewLevel').value)))
   }
@@ -506,6 +575,7 @@ async function init(){
   d??=structuredClone(data.sample)
   if(!d.scoringVersion){d.mode='mix';d.scoringVersion=2}
   form()
+  if(libraryError)status(libraryError,true)
 }
 init().catch(err=>{
   console.error('Initialization failed',err)

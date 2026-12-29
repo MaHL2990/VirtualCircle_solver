@@ -1,0 +1,30 @@
+.cardArt{min-width:0;width:100%;max-width:148px}
+.cardArt .artPreview,.artCrop canvas{background:#b7bbcc;box-shadow:inset 0 0 0 1px #e3e1ef;background-image:conic-gradient(#a7aabd 25%,transparent 0 50%,#a7aabd 0 75%,transparent 0);background-size:16px 16px}
+.cardArt .artPreview{position:relative;display:block;aspect-ratio:1;width:100%;height:auto;padding:0;overflow:hidden;border-radius:12px;color:var(--purple);border:1px solid var(--border)}
+.cardArt .artPreview img{display:block;width:100%;height:100%;object-fit:contain}
+.cardThumb.artBuiltin,.cardArt .artPreview img.artBuiltin{background:#303246;object-fit:contain;padding:3px}
+.cardArt .artPreview img.artBuiltin{padding:11%}
+#board .card .cardThumb.artBuiltin{width:40%;padding:2px}
+.cardArt .artPreview:has(img[hidden]){border:1.5px dashed #b5aaec;background:#f7f6ff;box-shadow:none}
+.cardArt .artPreview span{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px}
+.cardArt .artPreview svg{margin:0 0 4px}
+.cardArt .artPreview small{font-size:11px;font-weight:400;color:var(--muted)}
+.cardArt.over .artPreview,.cardArt .artPreview:has(img[hidden]):hover{border-color:var(--purple);background-color:#eeebff}
+.cardArt .artPreview:has(img:not([hidden])):is(:hover,:focus-visible):after{content:attr(data-action);position:absolute;inset:auto 0 0 0;padding:3px 0;font-size:12px;background:#30275dd6;color:white}
+.cardArt>div{display:flex;gap:4px;margin-top:5px}
+.cardArt>div button{flex:1;color:var(--purple);font-size:12px;padding:3px}
+.cardArt>div button:last-child{color:#a43f5a}
+.cardArt [role=alert]{display:block;color:#b12e4e;line-height:1.4;margin-top:4px}
+.artCrop{border:0;border-radius:18px;padding:20px;width:min(398px,94vw);max-width:94vw;max-height:94dvh;color:inherit}
+.artCrop::backdrop{background:rgb(20 17 47 / 58%)}
+.artCrop h2{margin:0}
+.artCrop .artReset{font-size:13px;padding:4px 9px;color:var(--purple)}
+.artCrop p{margin:8px 0 12px}
+.artCrop canvas{display:block;aspect-ratio:1;width:min(100%,53dvh);margin:auto;cursor:grab;touch-action:none;border-radius:7px}
+.artCrop canvas:active{cursor:grabbing}
+.artCrop label,.artCrop>div{display:flex;align-items:center;gap:10px;justify-content:flex-end}
+.artCrop label{margin:16px 0 20px;font-size:13px}
+.artCrop input[type=range]{flex:1;cursor:pointer;accent-color:var(--purple)}
+.artCrop output{width:48px;text-align:right;font-variant-numeric:tabular-nums}
+.artCrop .artApply{background:var(--purple);color:white;border-color:var(--purple)}
+.artCrop .artApply:hover:not(:disabled){background:#5436cc;color:white;border-color:#5436cc}

@@ -12,15 +12,19 @@ async function init(){
   }))
   py.runPython(`
 import json
-from card_db import DB_VERSION
+from card_db import compile_library, parse_json
 from solver import solve_shared, solve_browser
 from pyodide.ffi import JsException
 
-async def calculate(payload, threads):
-    d = json.loads(payload)
-    if d.get("dbVersion", DB_VERSION) != DB_VERSION:
-        return json.dumps({"error": "页面与求解器卡库版本不一致，请刷新页面"})
+def validate_library(payload):
     try:
+        return json.dumps(compile_library(parse_json(payload)).view(), ensure_ascii=False)
+    except ValueError as exc:
+        return json.dumps({"error": str(exc) if not str(exc).isascii() else "卡库数据格式无效"})
+
+async def calculate(payload, threads):
+    try:
+        d = parse_json(payload)
         if threads:
             import cp_model_wasm
             result = await solve_shared(d, cp_model_wasm, threads)
@@ -53,9 +57,14 @@ self.solveCp=async(model,numWorkers,maxTimeInSeconds,cpModelPresolve)=>{
     wall:r.wallTime??0,info:r.solutionInfo??''}
 }
 
-self.onmessage=async({data:{input,threads}})=>{
+self.onmessage=async({data:{input,threads,validate}})=>{
   try{
     python??=await init()
+    if(validate){
+      python.globals.set('payload',JSON.stringify(input)??'null')
+      self.postMessage(JSON.parse(python.runPython('validate_library(payload)')))
+      return
+    }
     self.postMessage('ready')
     if(threads){
       try{cp??=await initCp(threads)}

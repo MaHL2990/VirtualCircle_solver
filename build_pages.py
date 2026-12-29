@@ -8,7 +8,7 @@ import tarfile
 from pathlib import Path
 from urllib.request import urlopen
 
-from card_db import CARD_PATH, DB_VERSION
+from card_db import CARD_PATH, DATABASE, DB_VERSION
 from trade import PRICES, SELL_PRICE
 from rules import BOXES, CARDS, SAMPLE, VARIANTS, WEIGHTS
 
@@ -36,10 +36,12 @@ def build():
     for name in ("rules.py", "solver.py", "cp_model_wasm.py", "card_lang.py", "card_db.py",
                  "star_bounds.py", "trade.py", "card_cp.py", "cards.schema.json", "LICENSE"):
         shutil.copyfile(name, site / name)
-    for name in ("style.css", "shop.css", "shop.js", "ui.js", "card-picker.js", "card-features.js", "scan.js", "import.js", "pages.js", "worker.js"):
+    for name in ("style.css", "shop.css", "shop.js", "ui.js", "card-picker.js", "card-features.js",
+                 "card-editor.css", "card-editor.js", "card-art.js", "card-art.css", "card-icons.json",
+                 "rule-picker.js", "rule-picker.css", "scan.js", "import.js", "pages.js", "worker.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
     shutil.copyfile("static/isolation.js", site / "isolation.js")
-    data = dict(dbVersion=DB_VERSION, prices=PRICES, sellPrice=SELL_PRICE,
+    data = dict(dbVersion=DB_VERSION, library=DATABASE, prices=PRICES, sellPrice=SELL_PRICE,
                 boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)
     (site / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     html = Path("static/index.html").read_text(encoding="utf-8")

@@ -4,6 +4,7 @@ import random
 from itertools import combinations
 import time
 from collections import Counter, defaultdict
+from card_db import active_library
 from card_cp import PlacementCompiler
 from star_bounds import upper_stars
 from trade import affordable_order, available_stock, constrain_trade, trade_rank
@@ -11,7 +12,7 @@ from rules import (
     BLOCK,
     BOXES,
     CORNERS,
-    VARIANTS,
+    using_library,
     WEIGHTS,
     rating,
     N4,
@@ -82,6 +83,7 @@ def swaps(cards, avail, stock):
 
 def seed(d, pool_results, floors, *, rng=None, deadline=None):
     """用几轮合法的试摆和交换提供初始下界，避免大盘限时搜索时没有结果。"""
+    variants = active_library.get().variants
     if rng is None:
         rng = random.Random(42)
     best, key = None, d["mode"]
@@ -167,7 +169,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
         rng.shuffle(names)
         cells.sort(key=lambda q: (q not in near, d["grid"][q] not in "TS"))
         if attempt % 2:
-            names.sort(key=lambda k: not VARIANTS[k]["trait"])
+            names.sort(key=lambda k: not variants[k]["trait"])
         if required:
             # 每种必激活卡先留一张，分配到特殊格。
             special = [p for p in cells if d["grid"][p] in "TS"]
@@ -175,7 +177,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 continue
             chosen = {}
             for code in names:
-                name = VARIANTS[code]["name"]
+                name = variants[code]["name"]
                 if name in required:
                     chosen.setdefault(name, code)
             first = list(chosen.values())
@@ -259,6 +261,11 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
 
 def solve_browser(d):
     """浏览器无法加载 CP-SAT 时，在限时内反复试摆、换卡。"""
+    with using_library(d):
+        return _solve_browser(d)
+
+
+def _solve_browser(d):
     validate(d)
     start = time.perf_counter()
     deadline = start + d["seconds"]
@@ -301,6 +308,11 @@ def solve(d, fixed=None):
 
 async def solve_shared(d, cp_model, workers, fixed=None):
     """两端共用建模与复核。仅 WASM 的 solve 返回可等待的 Promise 包装。"""
+    with using_library(d) as library:
+        return await _solve_shared(d, cp_model, workers, fixed, library.variants)
+
+
+async def _solve_shared(d, cp_model, workers, fixed, variants):
     validate(d)
     start = time.perf_counter()
     candidates = []
@@ -367,7 +379,7 @@ async def solve_shared(d, cp_model, workers, fixed=None):
         occupied = sum(unit[i][q] for q, b in positions.items() if p in b for i in ids)
         m.add(has[p] + occupied <= extra.get(p, 1))
         for t in TYPES:
-            typ[p, t] = sum(v for k, v in x[p].items() if VARIANTS[k]["kind"] == t)
+            typ[p, t] = sum(v for k, v in x[p].items() if variants[k]["kind"] == t)
         for i in ids:
             adj[p, i] = new()
             m.add(
@@ -428,7 +440,7 @@ async def solve_shared(d, cp_model, workers, fixed=None):
         n = sum(adj[p, i] for i in ids)
         if grid[p] in "TS":
             for code, b in x[p].items():
-                card = VARIANTS[code]
+                card = variants[code]
                 if card["trait"]:
                     active[card["name"]].append(b)
         if box == "聚光灯++":
@@ -465,7 +477,7 @@ async def solve_shared(d, cp_model, workers, fixed=None):
             8 * (required_count or len(people)),
             len(cells) - 4 * (required_count or 1),
             sum(
-                min(8, sum(n for k, (n, _) in stock.items() if VARIANTS[k]["kind"] == t)) for t in TYPES
+                min(8, sum(n for k, (n, _) in stock.items() if variants[k]["kind"] == t)) for t in TYPES
             ),
         )
         base_bound = sum(max(a["base"][j] for a in people) for j in range(4))
@@ -526,12 +538,12 @@ async def solve_shared(d, cp_model, workers, fixed=None):
             stats["pressure"].append(hp * 1000 * used[i])
             for p in cells:
                 for label, key, base in (("攻击", "attack", atk), ("抗压", "pressure", hp)):
-                    bonus = sum(VARIANTS[k]["bonuses"].get(label, 0) * v for k, v in x[p].items())
+                    bonus = sum(variants[k]["bonuses"].get(label, 0) * v for k, v in x[p].items())
                     stats[key].append(base * gate(adj[p, i], bonus))
         for key, bonus in (("attack", flat), ("pressure", 15 * flat + extra_pressure)):
             # 每台 2×2 机体至多接触八张卡。自定义库不受旧面板常数限制。
             label = "攻击" if key == "attack" else "抗压"
-            peak = max((VARIANTS[k]["bonuses"].get(label, 0) for k in stock), default=0)
+            peak = max((variants[k]["bonuses"].get(label, 0) for k in stock), default=0)
             base_max = max(a.get(key, 40 if key == "attack" else 400) for a in people)
             mean = m.new_int_var(0, base_max * (1000 + 8 * peak), "")
             m.add_division_equality(mean, sum(stats[key]), count_units)

@@ -138,8 +138,17 @@ const CardScan = (() => {
   }
   function samples(cards,templates,learned){
     const builtIn=typeof CardFeatures==='undefined'?{}:CardFeatures
-    const bank=Object.entries(cards).map(([k,c])=>[k,builtIn[c.id]])
-    bank.push(...Object.entries(templates),...learned)
+    const bank=[],names=new Map()
+    for(const [name,c] of Object.entries(cards)){
+      names.set(c.id,name)
+      bank.push([name,builtIn[c.id]])
+      if(c.iconCode)bank.push([name,c.iconCode])
+    }
+    bank.push(...Object.entries(templates))
+    for(const pair of learned)if(Array.isArray(pair)){
+      const [name,code,id]=pair
+      if(!id||names.has(id))bank.push([id?names.get(id):name,code])
+    }
     return bank.filter(pair=>Array.isArray(pair)&&Object.hasOwn(cards,pair[0])&&
       typeof pair[1]==='string'&&/^[\da-f]{248}$/i.test(pair[1]))
   }
@@ -148,7 +157,7 @@ const CardScan = (() => {
     const best=new Map()
     for(const [name,sample] of bank){
       const c=cards[name]
-      const conflict=(kind&&c.kindId!==kind)||(cap&&c.cap!==cap)
+      const conflict=(kind&&c.kindId!==kind)||(cap&&(c.rarityCap??c.cap)!==cap)
       const loss=iconLoss(code,sample,weights)+(conflict ? .14 : 0)
       if(!best.has(name)||loss<best.get(name).loss)best.set(name,{name,loss,conflict})
     }
@@ -430,7 +439,7 @@ const CardScan = (() => {
       let origin=name?'图标':''
       // 棋盘只印星数，右侧仓库及商店在色条上印卡名。
       if(!name&&typeof place==='string'){
-        const options=names.filter(k=>(!kind||cards[k].kindId===kind)&&(!cap||cards[k].cap===cap))
+        const options=names.filter(k=>(!kind||cards[k].kindId===kind)&&(!cap||(cards[k].rarityCap??cards[k].cap)===cap))
         const text=label(face,options)
         if(text.loss<.26&&text.gap>.04){name=text.name;origin='字形待核'}
       }

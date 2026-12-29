@@ -1,0 +1,68 @@
+#rulePicker{
+  --rp-accent:#6347dc;--rp-line:#e2e3ef;--rp-quiet:#666b81;
+  width:min(790px,96vw);max-width:none;max-height:min(92vh,92dvh);overflow:hidden;
+  background:#fff;color:#212438;border:0;border-radius:18px;padding:0;
+  box-shadow:0 22px 90px #15123542;font:14px/1.55 "Microsoft YaHei UI","Microsoft YaHei",sans-serif
+}
+#rulePicker[open]{display:flex;flex-direction:column}
+#rulePicker::backdrop{background:rgb(18 16 46 / 49%)}
+#rulePicker *{box-sizing:border-box}
+#rulePicker svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;flex:none}
+#rulePicker :is(button,input,select){font:inherit;min-width:0;margin:0;max-width:100%;background:#fff;color:#252940;border:1px solid #dadde9;border-radius:8px;padding:6px 9px;min-height:35px}
+#rulePicker :is(button,input,select):focus-visible{outline:2px solid #795fee;outline-offset:2px}
+#rulePicker button{display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:6px 14px;white-space:nowrap;font-weight:500}
+#rulePicker button:disabled{cursor:default;opacity:.5}
+#rulePicker button:not(:disabled):hover,#rulePicker .rp-quick button[aria-pressed=true]{color:#5032c5;background:#f3f0ff;border-color:#b8a8ff}
+#rulePicker .rp-head,#rulePicker .rp-line,#rulePicker .rp-actions,#rulePicker .rp-quick,#rulePicker .rp-row{display:flex;align-items:center;gap:10px}
+#rulePicker .rp-head{padding:16px 22px;border-bottom:1px solid var(--rp-line)}
+#rulePicker .rp-title{font-size:18px;font-weight:700}
+#rulePicker .rp-topic{color:var(--rp-accent);font-size:12px;font-weight:600;background:#f1eeff;padding:3px 9px;border-radius:6px}
+#rulePicker .rp-mark{display:grid;place-items:center;background:var(--rp-accent);color:white;width:34px;height:34px;border-radius:10px}
+#rulePicker .rp-mark svg{width:23px;height:23px}
+#rulePicker .rp-close,#rulePicker .rp-reset{color:var(--rp-quiet);margin-left:auto;padding:5px;border-color:transparent;min-height:30px}
+#rulePicker .rp-reset{font-size:12px}
+#rulePicker .rp-reset svg{width:15px;height:15px}
+#rulePicker .rp-content{padding:12px 22px 16px;overflow:auto;overscroll-behavior:contain}
+#rulePicker .rp-line{font-weight:600;margin:0 0 5px}
+#rulePicker .rp-quick{flex-wrap:wrap;gap:7px;margin-bottom:16px}
+#rulePicker .rp-quick button{font-size:13px;min-height:32px;padding:5px 12px;background:#fafaff}
+#rulePicker .rp-tree{border:1px solid #dedaf6;background:#f7f6ff;border-radius:12px;padding:12px 14px}
+#rulePicker .rp-row{flex-wrap:wrap;gap:8px}
+#rulePicker .rp-label{color:#5542a3;min-width:4.3em;font-size:13px;font-weight:600}
+#rulePicker select{cursor:pointer}
+#rulePicker select.rp-func{width:175px;color:#4a349f;border:1px solid #d3cbfb;font-weight:600}
+#rulePicker .rp-field{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;color:var(--rp-quiet)}
+#rulePicker .rp-field span{flex:none}
+#rulePicker .rp-field :is(select,input){width:auto;max-width:100%;font-size:14px}
+#rulePicker .rp-field input{width:125px}
+#rulePicker .rp-field input:invalid{border-color:#c8525d;background:#fff6f6}
+#rulePicker .rp-args{margin:10px 0 0 6px;padding-left:12px;border-left:2px solid #d6cdfb;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+#rulePicker .rp-args.rp-flat{margin-left:0;padding-left:0;border:0}
+#rulePicker .rp-args>.rp-node{background:white;border:1px solid var(--rp-line);padding:9px;border-radius:9px}
+#rulePicker .rp-flat>.rp-node{padding:6px 0;border-width:1px 0 0;border-radius:0}
+#rulePicker .rp-hint{margin:10px 0 0;color:var(--rp-quiet);font-size:12px}
+#rulePicker .rp-footer{border-top:1px solid var(--rp-line);padding:15px 22px 18px;background:white;overflow:auto;flex:none;max-height:40dvh}
+#rulePicker .rp-summary,#rulePicker .rp-code{overflow:auto;overflow-wrap:anywhere;max-height:7vh}
+#rulePicker .rp-summary{font-size:14px;color:#30285e;font-weight:600}
+#rulePicker .rp-code{display:block;font:13px/1.65 Consolas,monospace;margin:6px 0 14px;color:var(--rp-accent);white-space:pre-wrap}
+#rulePicker .rp-actions{justify-content:flex-end;flex-wrap:wrap}
+#rulePicker .rp-error{margin-right:auto;font-size:13px;color:#b42d42}
+#rulePicker button.rp-apply{background:var(--rp-accent);color:white;border-color:var(--rp-accent);font-weight:600}
+#rulePicker button.rp-apply:hover:not(:disabled){background:#5138bd;color:white;border-color:#5138bd}
+@media(max-width:620px){
+  #rulePicker{width:97vw;max-height:96dvh;border-radius:14px}
+  #rulePicker .rp-content,#rulePicker .rp-head,#rulePicker .rp-footer{padding:11px 12px}
+  #rulePicker .rp-title{font-size:16px}
+  #rulePicker .rp-head{gap:7px}
+  #rulePicker .rp-quick{gap:5px;margin-bottom:10px}
+  #rulePicker .rp-quick button{padding:5px 9px}
+  #rulePicker .rp-tree{padding:9px}
+  #rulePicker .rp-args{margin:8px 0 0;padding-left:5px}
+  #rulePicker .rp-args>.rp-node{padding:7px}
+  #rulePicker .rp-flat>.rp-node{padding:4px 0}
+  #rulePicker .rp-field{width:100%;justify-content:space-between}
+  #rulePicker .rp-field :is(input,select),#rulePicker select.rp-func{flex:1;width:0}
+  #rulePicker .rp-field span{min-width:4.3em}
+  #rulePicker .rp-error:not(:empty){width:100%}
+  #rulePicker .rp-code{margin:3px 0 9px}
+}

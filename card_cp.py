@@ -4,8 +4,9 @@
 所以并、交、差可以在建模时完成，无需给每个选择器创建布尔变量。
 """
 from collections import defaultdict
+from card_db import active_library
 from card_lang import COMPARE
-from rules import VARIANTS, PROGRAMS, N4, N8, ROW, COL
+from rules import N4, N8, ROW, COL
 
 
 def invert(b):
@@ -20,10 +21,12 @@ class PlacementCompiler:
         self.team_sense = team_sense
         self.cells = tuple(x)
         self.codes = tuple(x[self.cells[0]])
-        self.variants = [VARIANTS[k] for k in self.codes]
+        library = active_library.get()
+        self.variants = {k: library.variants[k] for k in self.codes}
+        self.programs = library.programs
         self.all = (1 << len(self.codes)) - 1
         self.masks = defaultdict(int)
-        for i, v in enumerate(self.variants):
+        for i, v in enumerate(self.variants.values()):
             self.masks[v["kindId"]] |= 1 << i
             self.masks["card", v["id"]] |= 1 << i
             for tag in v["tags"]:
@@ -86,7 +89,7 @@ class PlacementCompiler:
         op, args = node.op, node.args
         if op == "read":
             name, _, field = args[0].partition(".")
-            return self.area(p, name, field, VARIANTS[code]["kindId"])
+            return self.area(p, name, field, self.variants[code]["kindId"])
         a = self.expr(args[0], p, code)
         if op in ("card", "tag"):
             mask = self.masks[op, args[1].args[0]]
@@ -142,7 +145,7 @@ class PlacementCompiler:
         if node.op == "literal":
             return node.args[0]
         flags = self.dependencies(node)
-        scope = code if flags & 2 else VARIANTS[code]["kindId"] if flags & 1 else None
+        scope = code if flags & 2 else self.variants[code]["kindId"] if flags & 1 else None
         key = (node, p, scope, q if flags & 4 else None)
         if key not in self.cache:
             self.cache[key] = self.translate(node, p, code, q)
@@ -151,7 +154,7 @@ class PlacementCompiler:
     def translate(self, node, p, code, q):
         op, a = node.op, node.args
         if op == "var":
-            bindings, _ = PROGRAMS[VARIANTS[code]["id"]]
+            bindings, _ = self.programs[self.variants[code]["id"]]
             return self.expr(bindings[a[0]], p, code)
         if node.kind == "cards":
             return self.selection(node, p, code)
@@ -167,9 +170,9 @@ class PlacementCompiler:
             if field == "special":
                 return int((p if source == "self" else q) in self.special)
             if source == "self":
-                return VARIANTS[code][field]
+                return self.variants[code][field]
             # 空格上也须满足属性的静态下界，未落牌时最终贡献由 cap=0 消去。
-            return node.lo + sum((VARIANTS[k][field] - node.lo) * b for k, b in self.x[q].items())
+            return node.lo + sum((self.variants[k][field] - node.lo) * b for k, b in self.x[q].items())
         if op == "count":
             if a[0].kind == "units":
                 if a[0].args[0] == "team":
@@ -218,14 +221,14 @@ class PlacementCompiler:
     def emit(self, income, growth, growth_stars):
         for p in self.cells:
             for i, (code, placed) in enumerate(self.x[p].items()):
-                variant = VARIANTS[code]
+                variant = self.variants[code]
                 own = variant["base"]
                 own_hi = own
                 if growth and variant["kind"] in growth["kinds"]:
                     own = own + growth_stars
                     own_hi += 5
                 groups = {}
-                for _, group, when, effects in PROGRAMS[variant["id"]][1]:
+                for _, group, when, effects in self.programs[variant["id"]][1]:
                     test = self.expr(when, p, code)
                     if group:
                         prev = groups.get(group, 0)

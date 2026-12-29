@@ -20,6 +20,41 @@ async function isolate(){
 }
 isolate().catch(err=>console.warn('Cross-origin isolation unavailable, using one thread',err))
 
+// 编辑校验独占一个按需加载的 Pyodide 实例，不触碰运行中的求解器和它的回调。
+// 连续保存按顺序响应，空闲后回收校验线程。
+let validator,validatorIdle,validationQueue=Promise.resolve()
+function validateLibrary(input){
+  return new Promise(resolve=>{
+    clearTimeout(validatorIdle)
+    const timeout=setTimeout(failed,60000)
+    function failed(){
+      clearTimeout(timeout)
+      validator?.terminate()
+      validator=null
+      resolve({error:'卡库校验失败，请检查运行库加载情况后重试。'})
+    }
+    try{
+      validator??=new Worker('static/worker.js',{type:'module'})
+      validator.onerror=failed
+      validator.onmessage=({data})=>{
+        clearTimeout(timeout)
+        validatorIdle=setTimeout(()=>{validator.terminate();validator=null},90000)
+        resolve(data)
+      }
+      validator.postMessage({input,validate:true})
+    }catch{failed()}
+  })
+}
+window.validateCardLibrary=cardOverrides=>{
+  // 等待上一个草稿时，用户可能继续编辑同一个对象。
+  let snapshot
+  try{snapshot=structuredClone(cardOverrides)}
+  catch{return Promise.resolve({error:'卡库包含无效字段。'})}
+  const next=validationQueue.then(()=>validateLibrary(snapshot))
+  validationQueue=next.then(()=>{})
+  return next
+}
+
 // Pyodide 与 CP-SAT 留在后台线程，故障时丢弃可能损坏的 WASM 实例。
 const cores=navigator.hardwareConcurrency||2
 const mobile=navigator.userAgentData?.mobile||/Android|iPhone|iPad/.test(navigator.userAgent)
@@ -45,7 +80,7 @@ window.solveInBrowser=(input,onReady)=>new Promise((resolve,reject)=>{
     current.onmessage=({data})=>{
       if(worker!==current)return
       if(data==='ready'){
-        onReady(threads)
+        onReady?.(threads)
         // 原生线程启动失败可能无法返回 Promise。允许额外的下载和建模时间。
         if(threads)timer=setTimeout(()=>failed(Error('CP-SAT timeout')),input.seconds*1000+60000)
       }else if(data.runtimeError)failed(data.runtimeError)
