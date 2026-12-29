@@ -2,6 +2,11 @@
 
 本记录从 [MaHL2990 维护版](https://github.com/MaHL2990/VCircle_optimizer) 的第一次独立更新开始，按日期倒序排列。上游基线为 UtsumiEr1c3 的 [be6e9c2](https://github.com/UtsumiEr1c3/VCircle_optimizer/commit/be6e9c298fd4f026e0b9896f368948fce2ce8466)，此前的开发历史和贡献者署名保留在 [Git 提交记录](https://github.com/MaHL2990/VCircle_optimizer/commits/be6e9c298fd4f026e0b9896f368948fce2ce8466/) 中。许可和版权说明见 [LICENSE](LICENSE) 与 [README](README.md#免责声明)。
 
+## 2026-12-29 · Windows 一键关闭后台服务
+
+- 新增 [stop.cmd](stop.cmd)，与已有的 [start.cmd](start.cmd) 配套使用。双击即可关闭当前项目在 5187 端口运行的服务及其自动重载进程。
+- 支持 `.\stop.cmd --dry-run` 预览匹配到的进程，预览不会停止服务。
+
 ## 2026-12-28 · 商店联算、截图识别与 V2 卡库
 
 ### 玩家可见的变化

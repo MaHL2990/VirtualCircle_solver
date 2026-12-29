@@ -34,9 +34,11 @@
 首次使用请先安装 [uv](https://docs.astral.sh/uv/)，再按系统选择启动脚本。
 
 - **macOS** 在访达中双击 `start.command`。
-- **Windows** 双击 `start.cmd`。
+- **Windows** 双击 [start.cmd](start.cmd) 启动，双击同一目录的 [stop.cmd](stop.cmd) 关闭后台服务。
 
 首次启动会创建 Python 3.13 虚拟环境并联网安装依赖。服务就绪后，默认浏览器会自动打开 [本机配装页](http://127.0.0.1:5187/)。服务只监听本机，重复双击会打开同一地址。使用期间请保留运行服务的终端窗口，在该窗口按 Ctrl + C 即可停止服务。
+
+关闭浏览器标签页后，后台服务仍会运行。Windows 下的 `stop.cmd` 会核对默认端口 5187、项目虚拟环境路径和关联的 Python 进程。要预览将关闭的进程，可在项目目录的 PowerShell 中运行 `.\stop.cmd --dry-run`。如果使用了自定义端口，请在启动服务的终端按 Ctrl + C 退出。
 
 本机服务会在 Python 规则或 `cards.v2.json` 更新后自动重载，刷新页面即可读取新数据。也可以在项目目录运行以下命令。
 
