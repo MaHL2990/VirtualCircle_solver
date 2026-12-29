@@ -1,6 +1,6 @@
 # 虚环心得卡计算器（非官方）
 
-**[下载维护版源码](https://github.com/MaHL2990/VCircle_optimizer/archive/refs/heads/main.zip)** · [维护记录](CHANGELOG.md) · [本机启动](#启动本机版) · [自定义心得卡](#自定义心得卡) · [商店与 PT](#心得商店和-pt) · [卡库与规则](docs/card-rules/README.md)
+**[下载维护版源码](https://github.com/MaHL2990/VirtualCircle_solver/archive/refs/heads/main.zip)** · [维护记录](CHANGELOG.md) · [本机启动](#启动本机版) · [自定义心得卡](#自定义心得卡) · [商店与 PT](#心得商店和-pt) · [卡库与规则](docs/card-rules/README.md)
 
 # 目前进度和安排
 目前允许用户自定义心得卡，通过逻辑函数来编写心得卡的加星逻辑。                                                                                                                                                                     下一步打算优化一下搜索算法

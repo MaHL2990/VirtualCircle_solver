@@ -1,6 +1,6 @@
 # MaHL 维护记录
 
-本记录从 [MaHL2990 维护版](https://github.com/MaHL2990/VCircle_optimizer) 的第一次独立更新开始，按日期倒序排列。上游基线为 UtsumiEr1c3 的 [be6e9c2](https://github.com/UtsumiEr1c3/VCircle_optimizer/commit/be6e9c298fd4f026e0b9896f368948fce2ce8466)，此前的开发历史和贡献者署名保留在 [Git 提交记录](https://github.com/MaHL2990/VCircle_optimizer/commits/be6e9c298fd4f026e0b9896f368948fce2ce8466/) 中。许可和版权说明见 [LICENSE](LICENSE) 与 [README](README.md#免责声明)。
+本记录从 [MaHL2990 维护版](https://github.com/MaHL2990/VirtualCircle_solver) 的第一次独立更新开始，按日期倒序排列。上游基线为 UtsumiEr1c3 的 [be6e9c2](https://github.com/UtsumiEr1c3/VCircle_optimizer/commit/be6e9c298fd4f026e0b9896f368948fce2ce8466)，此前的开发历史和贡献者署名保留在 [Git 提交记录](https://github.com/MaHL2990/VirtualCircle_solver/commits/be6e9c298fd4f026e0b9896f368948fce2ce8466/) 中。许可和版权说明见 [LICENSE](LICENSE) 与 [README](README.md#免责声明)。
 
 ## 2026-12-29 · 实盘复核与搜索优化
 
@@ -18,7 +18,7 @@
 - 本机版新增小盘精确搜索，按机位、可达开格路径和候选卡组合筛选，保留原有逐卡结算与交易条件。超出适用范围或尝试时限时回到 OR-Tools。静态版继续使用浏览器求解环境。
 - 两版均收紧星数和分项上界，跳过已有摆法能证明最优的分项，复用当前较优摆法引导后续搜索。页面显示搜索阶段、预算和已用时间，本机版支持显示搜索中的可行值。
 
-本机与 [上一版](https://github.com/MaHL2990/VCircle_optimizer/commit/0ce21bf1594ff68a4c82ce5fd9a3577db0f2b309) 对照，耗时包含试摆和建模。17 星样本取旧版 3 次、新版 5 次的中位数，其余为单次复测。多线程限时结果可能波动。
+本机与 [上一版](https://github.com/MaHL2990/VirtualCircle_solver/commit/0ce21bf1594ff68a4c82ce5fd9a3577db0f2b309) 对照，耗时包含试摆和建模。17 星样本取旧版 3 次、新版 5 次的中位数，其余为单次复测。多线程限时结果可能波动。
 
 | 样本和目标 | 搜索预算 | 上一版 | 本次更新 |
 | --- | ---: | --- | --- |

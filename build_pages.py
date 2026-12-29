@@ -48,7 +48,7 @@ def build():
     html = Path("static/index.html").read_text(encoding="utf-8")
     html = html.replace('<script src="static/ui.js">', '<script src="static/pages.js"></script>\n<script src="static/ui.js">')
     html = html.replace('<div id="report">', '''<p>浏览器本地求解，CP-SAT 不可用时自动切换为试摆。
-<a href="https://github.com/MaHL2990/VCircle_optimizer">MaHL 维护版源码</a> · <a href="https://github.com/UtsumiEr1c3/VCircle_optimizer">上游原版</a></p>
+<a href="https://github.com/MaHL2990/VirtualCircle_solver">MaHL 维护版源码</a> · <a href="https://github.com/UtsumiEr1c3/VCircle_optimizer">上游原版</a></p>
 <div id="report">''')
     (site / "index.html").write_text(html, encoding="utf-8")
 
