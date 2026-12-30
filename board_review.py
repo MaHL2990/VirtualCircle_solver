@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from rules import BLOCK, LABEL, check, score, using_library, validate
+from rules import BLOCK, LABEL, MAX_LINEUP, check, score, using_library, validate
 from trade import star_cap
 
 
@@ -18,7 +18,7 @@ def _review(d, payload, variants):
         return type(n) is int and 0 <= n <= limit
 
     team, cards = payload.get("units"), payload.get("cards")
-    check(isinstance(team, list) and 1 <= len(team) <= 3, "请设置 1～3 台机体的位置")
+    check(isinstance(team, list) and 1 <= len(team) <= MAX_LINEUP, f"请设置 1～{MAX_LINEUP} 台机体的位置")
     check(isinstance(cards, list) and len(cards) <= 32, "最多可放 32 张心得卡")
     check(isinstance(d.get("people"), list) and all(isinstance(a, dict) for a in d["people"]),
           "请先填写候选机体属性")

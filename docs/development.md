@@ -19,6 +19,8 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 - `card_lang.py` 解析并检查表达式。`rules.py` 在实盘上独立结算，`card_cp.py` 生成约束，`star_bounds.py` 计算保守上界。增加新的运算符时需同时覆盖这些路径及对应测试。
 - `board_review.py` 按传入的机位、卡位和等级调用 `rules.score`，对照实测星数。实盘复核不会调用搜索或生成交易。
 - `solver.py` 负责试摆和 CP-SAT 求解。本机版先调用 `small_solver.py` 检查能否完成小盘精确搜索。若规模过大或尝试超时，则转入通用求解流程。静态版无需加载 NumPy。
+- `experiment=true` 且 `plans=3` 时，求解器在原三个方向之外最多返回 24 套已复核摆法。先覆盖名单，再按激活特性、卡组和卡牌受益人选取。复用已找到的摆法换人，不逐个阵容重新跑完整搜索。
+- `static/role-values.js` 是[内置数值快照](../lineup_lab/role-values.md)。`static/role-files.js` 校验玩家副本，`static/lineup-policy.js` 计算赛前特征和排序，`lineup_lab/bandit.js` 提供[单步实战反馈接口](../lineup_lab/bandit.md)。后者不打包到网站。
 
 ## 卡图与识别样本
 
@@ -34,7 +36,8 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 
 ```sh
 python -m unittest
-node --test test_scan.js test_ui.js test_rule_picker.js test_card_library.js test_import.js
+python -m unittest lineup_lab.test_experiment
+node --test test_scan.js test_ui.js test_rule_picker.js test_card_library.js test_import.js test_experiment.js lineup_lab/test_bandit.js lineup_lab/test_model.js
 ```
 
 - Python 测试覆盖小盘全量枚举、固定盘逐卡复核、随机上界、交易和进度接口。
@@ -50,6 +53,8 @@ uv run --no-project --python 3.13 python build_pages.py
 uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_test.py
 uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_editor_test.py
 uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_art_test.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_desk_test.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_experiment_test.py
 ```
 
 脚本在回环地址的项目子目录启动临时静态站，使用独立浏览器会话。多线程测试需要可用的 Service Worker 和至少 3 个逻辑核心。它同时检查禁用隔离、首次加载失败、持续加载失败、非法输入与无解情况。测试数据包括五种目标的小盘、解锁路径、三机体、最低分、全卡库存和演示盘。每个结果都以本机 `rules.score` 复算。对已证最优的结果还比较目标、总星、解锁数和综合基准，允许同分摆法不同。限时综合盘另取各端分项上限的最大值作为统一基准复评。

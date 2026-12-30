@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id)
+const MAX_ROSTER=4, MAX_LINEUP=3
 const names=['破招','格挡','会心','闪避'], keys=['box','budget','count','mode','seconds']
 const scoreLabels={top3:'最高三项',min:'最低项',attack:'攻击',pressure:'抗压',traits:'特性'}
 const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
@@ -67,7 +68,8 @@ function senseHint(result){
   const lineup=all?d.people:result?.people.map(a=>d.people[a.index])
   const estimate=lineup?.reduce((n,a)=>n+a.sense,0)
   const sense=d.teamSense??estimate
-  if(sense==null)return '未填全队值，求解时按上阵机体估算。'
+  if(sense==null)return d.people.length===MAX_ROSTER?
+    '四人合计 '+d.people.reduce((n,a)=>n+a.sense,0)+'，留空只按上阵估算。':'未填全队值，求解时按上阵机体估算。'
   const g=data.boxes[d.box].growth
   const bonus=g?.attr==='sense'?' · '+g.name+' +'+Math.min(5,Math.floor(sense/g.step))+'★':''
   if(d.teamSense==null)return '上阵估算 '+sense+bonus+' · 含替补请补填'
@@ -76,6 +78,7 @@ function senseHint(result){
 }
 function changed(clear=true){
   version++;r=null;editing=true
+  $('labAdvice').hidden=true
   $('searchProgress').hidden=true
   if(clear)cache={}
   $('report').innerHTML='';$('detail').textContent=''
@@ -94,11 +97,11 @@ function changed(clear=true){
 }
 function updateCount(){
   const fixed=data.boxes[d.box].fixedCount
-  if(fixed)d.count=fixed
+  d.count=fixed||Math.min(d.count,d.people.length,MAX_LINEUP)
   const select=$('count')
   select.disabled=!!fixed
   select.innerHTML=fixed?'<option value="'+fixed+'">'+fixed+' 台</option>':
-    '<option value="0">自动选择</option>'+d.people.map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 台</option>').join('')
+    '<option value="0">自动选择</option>'+d.people.slice(0,MAX_LINEUP).map((_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' 台</option>').join('')
   select.value=d.count
 }
 function form(){
@@ -245,6 +248,7 @@ function detail(p){
 }
 function draw(){
   const show=r&&!editing
+  Experiment.indicate(show?r:null)
   $('title').textContent=show?'推荐摆放  ·  '+r.total+' ★':'编辑芯盒'
   $('toggle').hidden=!r;$('toggle').textContent=show?'编辑格子':'查看推荐'
   $('accept').disabled=!show||!r.unlock.length
@@ -361,7 +365,7 @@ function report(){
   $('report').querySelectorAll('.unitTitle').forEach((title,i)=>{
     const index=r.people[i].index,a=d.people[index]
     if(a.name)title.textContent+=' · '+a.name
-    title.textContent+=' · '+Desk.dutyName(index)+(d.mode==='team'?' ×'+a.weight:'')
+    title.textContent+=' · '+Experiment.duty(r,index)+(d.mode==='team'?' ×'+a.weight:'')
   })
   $('legend').textContent+='　·　'+(r.unlock.length?'解锁顺序　'+r.unlock.map(coord).join(' → '):'无需开格')
   $('detail').textContent=''
@@ -412,7 +416,7 @@ async function run(){
   if($('market').querySelector('input:invalid'))Desk.supply(true)
   if(!ShopUI.valid())return
   if(!$('teamSense').reportValidity()){
-    status('全队总感知请填 0 到 29997 的整数，或留空按上阵机体估算。',true)
+    status('全队总感知请填 0 到 '+$('teamSense').max+' 的整数，或留空按上阵机体估算。',true)
     return
   }
   if(d.mode==='mix'){
@@ -430,6 +434,7 @@ async function run(){
   status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
     const input={...solveInput(),plans:3,dbVersion:data.dbVersion}
+    if(Experiment.enabled())input.experiment=true
     if(data.cardOverrides)input.cardOverrides=data.cardOverrides
     let result
     if(window.solveInBrowser){
@@ -446,12 +451,16 @@ async function run(){
     if(version!==ticket)return
     if(result.error){status(result.error,true);return}
     r=rememberResult(d.mode,result);Desk.results(r);report()
-    if($('planPanel').getBoundingClientRect().top<0)$('planPanel').scrollIntoView({block:'start'})
+    const top=$('labAdvice').hidden?$('planPanel'):$('labAdvice')
+    if(top.getBoundingClientRect().top<0)top.scrollIntoView({block:'start'})
   }catch(err){
     console.error('Calculation failed',err)
     if(ticket===version)status(window.solveInBrowser?'浏览器计算失败，请刷新后重试或使用本机版。':'无法连接计算服务，请确认启动窗口仍在运行。',true)
   }
-  finally{progress.stop();$('solve').disabled=false;$('solve').textContent='计算配装方案'}
+  finally{
+    progress.stop();$('solve').disabled=false;$('solve').textContent='计算配装方案'
+    $('labRun').disabled=!Experiment.enabled()
+  }
 }
 function catalogLevels(db){
   const levels=new Map(Object.keys(db.cards).map(name=>[name,[]]))
@@ -616,6 +625,7 @@ async function init(){
   }catch{}
   d??=structuredClone(data.sample)
   if(!d.scoringVersion){d.mode='mix';d.scoringVersion=2}
+  Experiment.init()
   form()
   if(libraryError)status(libraryError,true)
 }

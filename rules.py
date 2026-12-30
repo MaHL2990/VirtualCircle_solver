@@ -7,7 +7,7 @@ from card_db import (
     CARDS, VARIANTS, PROGRAMS, CARD_PATH, DATABASE, DB_VERSION,
     DEFAULT_LIBRARY, active_library, compile_library,
 )
-from card_lang import BINARY, MAX_TEAM_SENSE
+from card_lang import BINARY, MAX_LINEUP, MAX_ROSTER, MAX_TEAM_SENSE
 from trade import settle, star_cap, validate_trade
 
 TYPES = ["破招", "格挡", "会心", "闪避"]
@@ -346,7 +346,8 @@ def validate(d):
             type(value) in (int, float) and 0 <= value <= WEIGHTS[k] and round(value, 2) == value,
             f"最低分须在 0 到该项满分（{WEIGHTS[k]} 分）之间，最多两位小数",
         )
-    check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= 3)
+    check(isinstance(d["people"], list) and 1 <= len(d["people"]) <= MAX_ROSTER,
+          f"请设置 1 至 {MAX_ROSTER} 台候选机体")
     if d["mode"] == "team" or "strategy" in d:
         policy = d.get("strategy", {})
         check(isinstance(policy, dict) and num(policy.get("share", 40), 100), "请检查全队权重")
@@ -365,7 +366,8 @@ def validate(d):
               "机体权重应为 1 至 10 的整数")
     if "teamSense" in d:
         check(num(d["teamSense"], MAX_TEAM_SENSE), f"全队总感知须为 0 至 {MAX_TEAM_SENSE} 的整数")
-    check(num(d["count"], len(d["people"])), "固定上阵数不能超过候选机体数")
+    check(num(d["count"], MAX_LINEUP), f"最多上阵 {MAX_LINEUP} 台机体")
+    check(d["count"] <= len(d["people"]), "固定上阵数不能超过候选机体数")
     lineup_count(d)
     for a in d["people"]:
         check(all(num(a[k]) for k in ("logic", "will", "sense")))
@@ -410,7 +412,7 @@ def score(d, units, placed, extra):
     """独立按实际摆放结算，用于复核求解结果。"""
     unlock = order(d, extra)
     available = open_cells(d) | set(unlock)
-    check(1 <= len(units) <= 3 and lineup_count(d) in (0, len(units)), "机体数量不符")
+    check(1 <= len(units) <= MAX_LINEUP and lineup_count(d) in (0, len(units)), "机体数量不符")
     for i, p in units.items():
         check(0 <= i < len(d["people"]) and p in BLOCK and BLOCK[p] <= available, "机体位置无效")
         available -= BLOCK[p]

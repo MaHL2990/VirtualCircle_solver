@@ -2,8 +2,8 @@
 import unittest
 from copy import deepcopy
 
-from rules import SAMPLE, score, validate
-from solver import solve, solve_browser
+from rules import BLOCK, SAMPLE, score, validate
+from solver import solve, solve_browser, upper_stars
 from test_optimizer import game
 
 
@@ -137,3 +137,32 @@ class TestTeam(unittest.TestCase):
         d["people"][0]["weight"] = 0
         with self.assertRaises(ValueError):
             validate(d)
+
+    def test_four_candidates_auto_and_fixed(self):
+        # 盘面恰能放下四人，若模型错误地全选会得到 1000 分。
+        cells = set().union(*(BLOCK[p] for p in (0, 3, 18, 21)))
+        people = [dict(SAMPLE["people"][0], base=[(i+1)*100 if i==j else 0 for j in range(4)],
+                       logic=i+1, sense=(i+1)*10) for i in range(4)]
+        d = game(cells, {}, count=0, people=people, strategy=dict(lead=0), mode="sum", plans=3, seconds=1)
+        self.assertEqual(upper_stars(d), 9)
+        for calculate in (solve, solve_browser):
+            result = calculate(d)
+            self.assertEqual(result["values"]["sum"], 800)
+            self.assertEqual({p["index"] for p in result["people"]}, {0, 2, 3})
+            self.assertEqual((result["logic"], result["teamSense"]), (8, 80))
+            for row in result["alternatives"]:
+                self.assertLessEqual(len(row["people"]), 3)
+                self.assertIn(0, [p["index"] for p in row["people"]])
+        d.update(strategy=dict(lead=3), teamSense=39996)
+        for count in (1, 2, 3):
+            result = solve(dict(d, count=count))
+            self.assertEqual({p["index"] for p in result["people"]}, set(range(4-count, 4)))
+            self.assertEqual(result["teamSense"], 39996)
+        result = solve(dict(d, box="聚光灯++"))
+        self.assertEqual([p["index"] for p in result["people"]], [3])
+        with self.assertRaisesRegex(ValueError, "最多上阵"):
+            solve(dict(d, count=4))
+        with self.assertRaisesRegex(ValueError, "机体数量"):
+            score(d, {0: 0, 1: 3, 2: 18, 3: 21}, {}, [])
+        with self.assertRaisesRegex(ValueError, "候选机体"):
+            validate(dict(d, people=people+[people[0]]))

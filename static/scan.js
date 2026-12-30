@@ -321,7 +321,7 @@ const CardScan = (() => {
   }
   function boardUnits(board,previous=''){
     const known=[],unknown=[],occupied=new Set(),units=[]
-    // 连在一起的机体可能有多个 2×2 候选框。优先用左上角的 01～03 定位。
+    // 连在一起的机体可能有多个 2×2 候选框。用左上角的 01～04 定位，仍最多上阵 3 台。
     for(let pos=0;pos<30;pos++){
       if(pos%6===5)continue
       const cells=[pos,pos+1,pos+6,pos+7]
@@ -329,7 +329,7 @@ const CardScan = (() => {
       if(covered<3)continue
       const face=board[pos].face
       const text=boardDigits(pixels(face),face.width,7,1,79,55,42,43)
-      if(/^0[123]$/.test(text))known.push({pos,cells,index:Number(text)-1})
+      if(/^0[1-4]$/.test(text))known.push({pos,cells,index:Number(text)-1})
       else if(covered===4)unknown.push({pos,cells,index:null})
     }
     for(const {pos,cells,index} of known.concat(unknown)){

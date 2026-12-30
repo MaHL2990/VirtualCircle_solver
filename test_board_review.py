@@ -24,6 +24,17 @@ def region():
 
 
 class TestBoardReview(unittest.TestCase):
+    def test_fourth_candidate_in_review(self):
+        p = region()
+        p["game"]["people"] *= 2
+        p["units"][1]["index"] = 3
+        checked = review_board(p)
+        self.assertEqual(checked["total"], 169)
+        self.assertEqual([u["index"] for u in checked["people"]], [0, 3])
+        p["units"].extend([dict(pos=0, index=1), dict(pos=4, index=2)])
+        with self.assertRaisesRegex(ValueError, "1～3 台"):
+            review_board(p)
+
     def test_original_and_level_change(self):
         check = region()
         before = deepcopy(check)

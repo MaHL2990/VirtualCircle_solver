@@ -3,7 +3,7 @@
 from collections import Counter
 
 from card_db import active_library
-from rules import BOXES, TYPES, box_bonus, lineup_count
+from rules import BOXES, MAX_LINEUP, TYPES, box_bonus, lineup_count
 from trade import available_stock
 
 
@@ -171,7 +171,7 @@ def upper_stars(d, source_limits=None):
             total += slots * preset["stars"]
         return 3 * u + min(sum(caps[:slots]), total)
 
-    return max(ceiling(u) for u in ([size] if size else range(1, len(team) + 1)))
+    return max(ceiling(u) for u in ([size] if size else range(1, min(len(team), MAX_LINEUP) + 1)))
 
 
 def metric_bounds(d, stock, slots, max_star):
@@ -186,7 +186,7 @@ def metric_bounds(d, stock, slots, max_star):
     # 同一类只取一个人的最高拼点，故同一张卡即使接触两人也最多贡献一次。
     hits = [min(8, slots, sum(n for k, (n, _) in stock.items() if variants[k]["kind"] == t))
             for t in TYPES]
-    max_hits = min(slots, sum(hits), 8 * (count or len(team)))
+    max_hits = min(slots, sum(hits), 8 * (count or min(len(team), MAX_LINEUP)))
     caps = dict(star=max_star, traits=min(slots, special, len(traits)),
                 min=min(v + n * max_star for v, n in zip(base, hits)),
                 sum=sum(base) + max_hits * max_star,

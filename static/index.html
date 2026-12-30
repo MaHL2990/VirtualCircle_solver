@@ -12,9 +12,103 @@
 <link rel="stylesheet" href="static/board-review.css">
 <link rel="stylesheet" href="static/import-review.css">
 <link rel="stylesheet" href="static/desk.css">
+<link rel="stylesheet" href="static/experiment.css">
 </head>
 <body>
-<header><div class="logo"><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><path fill="#a997ff" d="M1 7h9l10 20 5-10 8 1-9 17h-9z"/><path fill="#eaff97" d="M30 0q1 10 10 11-9 1-10 11-1-10-10-11Q29 10 30 0"/></svg></div><h1>虚环 <em>/</em> 配队工作台 <small>非官方</small></h1><span id="saved"></span><button id="editCards" disabled><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="3" width="13" height="16" rx="2"/><path d="M4 7v13q0 2 2 2h10M11 8h7m-7 4h5"/></svg>心得卡库</button><button id="importBtn">识别截图 <kbd>Ctrl + V</kbd></button><button id="demo">载入演示</button><button id="reset">新对局</button></header>
+<header id="deskHeader"><div class="logo"><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><path fill="#a997ff" d="M1 7h9l10 20 5-10 8 1-9 17h-9z"/><path fill="#eaff97" d="M30 0q1 10 10 11-9 1-10 11-1-10-10-11Q29 10 30 0"/></svg></div><h1>虚环 <em>/</em> 配队工作台 <small>非官方</small></h1><span id="saved"></span><button id="openLab" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14h10"/></svg>实验功能</button><button id="editCards" disabled><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="3" width="13" height="16" rx="2"/><path d="M4 7v13q0 2 2 2h10M11 8h7m-7 4h5"/></svg>心得卡库</button><button id="importBtn">识别截图 <kbd>Ctrl + V</kbd></button><button id="demo">载入演示</button><button id="reset">新对局</button></header>
+<div id="lab" hidden>
+  <header>
+    <button id="labBack">← 配队工作台</button>
+    <h1>实验功能</h1>
+    <nav aria-label="实验功能"><button id="labEditor">角色数据</button><button id="labPolicy">强化学习</button></nav>
+  </header>
+  <div id="labBody">
+    <div id="labNotice" role="status" hidden></div>
+    <div id="roleLab">
+      <section class="labBar">
+        <div class="labInline">
+          <b>读取数据</b>
+          <div class="labSegment">
+            <button id="labOriginal">原始备份</button><button id="labPlayer">玩家副本</button>
+          </div>
+          <span id="labVersion"></span>
+        </div>
+        <div class="labInline">
+          <button id="labImport">导入玩家文件</button><input id="labFile" type="file" hidden accept=".json,application/json">
+          <button id="labExport">导出当前文件</button>
+        </div>
+      </section>
+      <div class="labGrid">
+        <section class="labRoster">
+          <h2>角色列表 <span id="labCount"></span></h2>
+          <input id="labSearch" type="search" placeholder="搜索角色、机体或风格" aria-label="搜索角色、机体或风格">
+          <div id="labRoles"></div>
+        </section>
+        <section class="labSheet">
+          <div class="labHero">
+            <div><h2 id="labName"></h2><p id="labBodyName"></p></div>
+            <div id="labStyles" class="labSegment"></div>
+          </div>
+          <div id="labKinds">
+            <button data-kind="skill">技能</button><button data-kind="ultimate">大招</button><button data-kind="growth">意志成长</button>
+          </div>
+          <div id="labEditBar">
+            <span id="labEditStatus"></span>
+            <button id="labResetStyle">还原此风格</button>
+            <button id="labSave" class="labPrimary">保存玩家副本</button>
+          </div>
+          <div id="labFields"></div>
+        </section>
+        <aside class="labSide">
+          <section class="labPreview">
+            <h2>成长预览</h2>
+            <div class="labPair">
+              <label>意志<input type="number" id="labWill" step="1" min="0" max="9999" required></label>
+              <label>芯盒总星<input type="number" id="labStars" step="1" min="0" max="9999" required></label>
+            </div>
+            <div id="labGain" aria-live="polite"></div>
+            <p>只看直接成长。改动预览条件不会修改对局。</p>
+          </section>
+          <section class="labHelp">
+            <h2>数值说明</h2>
+            <p id="labGuide"></p>
+            <p>修改保存在当前浏览器。换设备前，导出玩家文件。</p>
+          </section>
+        </aside>
+      </div>
+    </div>
+    <div id="policyLab" hidden>
+      <section>
+        <h2>配装与上阵建议</h2>
+        <label class="labEnable"><input id="labEnabled" type="checkbox">启用强化学习辅助</label>
+        <p id="labModelState"></p>
+        <div class="labInline">
+          <button id="labLoadModel">导入模型 JSON</button><input id="labModelFile" type="file" hidden accept=".json,application/json">
+          <button id="labRemoveModel">移除模型</button>
+        </div>
+        <div class="labCurrent">
+          <h3>本局候选</h3>
+          <div id="labMembers"></div>
+          <p id="labConditions"></p>
+        </div>
+        <button class="labPrimary" id="labRun">返回工作台并计算</button>
+      </section>
+      <section>
+        <h2>如何比较方案</h2>
+        <h3>先满足配装条件</h3>
+        <p>保留原有三个方向，从同次搜索的合法摆法中再选一套。候选最多四人，上阵最多三人。芯盒人数、必激活、属性要求和预算仍然有效。</p>
+        <h3>逐一比较风格和主手</h3>
+        <p>按上阵者的意志和这套摆法的总星核算成长。已指定的主手保持不变，副手不会被改成主手。风格和职责建议不改写手动设置。</p>
+        <h3>规则预览和实战分开</h3>
+        <p>预览参考当前目标、攻防面板、风格推荐属性、直接成长和卡牌利用情况。未核对的技能触发、命中和连招不折算成胜率。</p>
+        <details><summary>奖励函数与模型格式</summary>
+          <p>拟用实际采用方案的对局结果作为奖励，胜 +1、平 0、负 −1。未采用或缺少战绩的记录跳过。模拟结果暂不参与训练。</p>
+          <p id="labSchema"></p><button id="labTemplate">导出模型格式模板</button>
+        </details>
+      </section>
+    </div>
+  </div>
+</div>
 <dialog id="cardEditor" aria-labelledby="ceTitle">
   <div class="ceHead">
     <h2 id="ceTitle">心得卡库</h2>
@@ -111,13 +205,13 @@
   <div id="roleList"></div>
   <p>选择后可切换战斗风格。更换角色会保留已录入的面板数值，请核对后使用。</p>
 </dialog>
-<main>
+<main id="workbench">
 <section class="setup">
   <label>当前芯盒<select id="box"></select></label>
   <label>剩余解锁<input id="budget" type="number" min="0" max="36"></label>
   <label>上阵数量<select id="count"></select></label>
   <label>芯盒逻辑<output id="logic"></output></label>
-  <label>全队总感知<input type="number" id="teamSense" min="0" max="29997" step="1" placeholder="自动估算" aria-describedby="senseHint"></label>
+  <label>全队总感知<input type="number" id="teamSense" min="0" max="39996" step="1" placeholder="自动估算" aria-describedby="senseHint"></label>
   <div id="senseHint"></div>
   <label>搜索秒数<input id="seconds" type="number" min="1" max="120"></label>
   <button id="rulesButton" aria-expanded="false" aria-controls="setupInfo">芯盒规则 ⌄</button>
@@ -172,6 +266,7 @@
 
 </aside>
 <div class="center">
+<div id="labAdvice" hidden></div>
 <div id="planPanel" hidden><div id="plans"></div><p id="planNote"></p></div>
 <section class="boardpanel">
 <h2><span id="title">编辑芯盒</span><div class="boardButtons"><button id="reviewBoard" disabled>实盘复核</button><button id="toggle" hidden>编辑格子</button></div></h2>
@@ -238,6 +333,10 @@
 <script src="static/card-editor.js"></script>
 <script src="static/board-review.js"></script>
 <script src="static/roster.js"></script>
+<script src="static/role-values.js"></script>
+<script src="static/role-files.js"></script>
+<script src="static/lineup-policy.js"></script>
+<script src="static/experiment.js"></script>
 <script src="static/desk.js"></script>
 <script src="static/ui.js"></script>
 <script src="static/import.js"></script>

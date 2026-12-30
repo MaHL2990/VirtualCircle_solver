@@ -13,7 +13,9 @@ AREAS = {'self':1, 'n4':4, 'n8':8, 'row':5, 'col':5, 'board':32}
 ATTR = {'will','logic','sense'}
 FUNCS = {'count','max','sum','min','choose','tag','card'}
 RESERVED = set(AREAS) | FUNCS | {'adj','team','roster','target','true','false','and','or','not','pos'}
-MAX_TEAM_SENSE = 29997
+MAX_ROSTER = 4
+MAX_LINEUP = 3
+MAX_TEAM_SENSE = MAX_ROSTER * 9999
 LIMIT = 2**31 - 1
 
 def require(test, detail):
@@ -160,7 +162,7 @@ class Parser:
             return Node('read',args,'cards',0,AREAS[word])
         if word in ('adj','team'):
             require(field is None or field in ATTR,'未知机体属性 '+full)
-            return Node('read',args,'series' if field else 'units',0,3)
+            return Node('read',args,'series' if field else 'units',0,MAX_LINEUP)
         if word in ('true','false') and not field:
             return Node('read',args,'bool')
         require(not field and word in self.names,'未知名称或局部引用未定义 '+full)
@@ -172,7 +174,7 @@ class Parser:
         if op=='count' and len(a)==1 and a[0].kind in ('cards','units'):
             return Node(op,a,'int',0,a[0].hi)
         if op in ('sum','max') and types==('series',):
-            return Node(op,a,'int',0,29997 if op=='sum' else 9999)
+            return Node(op,a,'int',0,MAX_LINEUP * 9999 if op=='sum' else 9999)
         if op in ('max','min') and types==('int','int'):
             fn=min if op=='min' else max
             return Node(op,a,'int',fn(t.lo for t in a),fn(t.hi for t in a))

@@ -44,6 +44,11 @@ def cases():
                 {"洞察要害": [1, 25]}, count=3, box="三角进攻", mode="star")
     team["people"] *= 3
     yield "team", team
+    four = game([0,1,3,4,6,7,9,10,18,19,21,22,24,25,27,28], {},
+                mode="sum", count=0, strategy=dict(lead=3), teamSense=39996)
+    four["people"] = [dict(four["people"][0], base=[(i+1)*100 if i==j else 0 for j in range(4)])
+                      for i in range(4)]
+    yield "four", four
     yield "roster", game([0,1,2,6,7,8], {"限流":[1,25], "年功序列":[1,25]},
                          mode="star", box="区域骑士", teamSense=1382)
     yield "breakthrough", game([0, 1, 6, 7, 2, 8, 14, 20, 35],
@@ -108,6 +113,8 @@ def verify(d, r):
 
 def log(label, name, d, r):
     verify(d, r)
+    if name == "four":
+        assert r["values"]["sum"] == 900 and {a["index"] for a in r["people"]} == {1, 2, 3}
     if d.get("plans") == 3:
         rows = [r, *r["alternatives"]]
         assert sorted(t for row in rows for t in row["directions"]) == ["output","overall","survival"]

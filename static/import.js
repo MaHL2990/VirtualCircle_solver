@@ -63,7 +63,7 @@ const ScanInventory=(()=>{
   let draft, groups, lastScan, learned=[], pen='T', seq=0, unitOnly=false
   $('scanBudget').parentElement.insertAdjacentHTML('afterend',
     '<div class="scanSense"><label for="scanTeamSense">全队总感知</label>'+
-    '<input id="scanTeamSense" type="number" min="0" max="29997" step="1" aria-describedby="scanSenseHint" placeholder="选填">'+
+    '<input id="scanTeamSense" type="number" min="0" max="'+$('teamSense').max+'" step="1" aria-describedby="scanSenseHint" placeholder="选填">'+
     '<span id="scanSenseHint"></span></div>')
   $('brushes').nextElementSibling.id='scanPatternHint'
   $('scanCount').insertAdjacentHTML('afterend',
@@ -100,6 +100,7 @@ const ScanInventory=(()=>{
     e.target.value=''
   }
   document.addEventListener('paste',e=>{
+    if($('lab')&&!$('lab').hidden)return
     if($('cardEditor').open||$('boardReview')?.open||$('rolePicker')?.open)return
     const image=[...e.clipboardData.items].find(item=>item.type.startsWith('image/'))
     if(image){e.preventDefault();scan(image.getAsFile())}
@@ -192,7 +193,7 @@ const ScanInventory=(()=>{
     const target=$('unitTarget'),remember=$('rememberFace')
     target.replaceChildren(new Option('请选择机体',''))
     d.people.forEach((a,i)=>target.add(new Option('机体 0'+(i+1)+(a.name?' · '+a.name:''),i)))
-    if(d.people.length<3)target.add(new Option('＋ 新增机体',d.people.length))
+    if(d.people.length<MAX_ROSTER)target.add(new Option('＋ 新增机体',d.people.length))
     const found=match?d.people.findIndex(a=>a.name===match):-1
     target.value=!explicit&&found>=0?found:Desk.active
     remember.checked=!!unit.code
@@ -420,7 +421,7 @@ const ScanInventory=(()=>{
     const invalidPT=market&&!$('scanPT').validity.valid
     const sense=$('scanTeamSense')
     const invalidSense=!sense.validity.valid
-    $('scanSenseHint').textContent=invalidSense?'请填 0 至 29997 的整数。':sense.value===''?
+    $('scanSenseHint').textContent=invalidSense?'请填 0 至 '+sense.max+' 的整数。':sense.value===''?
       '留空按上阵估算，未上阵成员请另计。':sense.valueAsNumber===d.teamSense?
       '沿用本局数值，请核对未上阵成员。':'手动填写，需包含未上阵成员。'
     let invalid=selected.some(g=>g.n<0||g.n>32||!Number.isInteger(g.n))

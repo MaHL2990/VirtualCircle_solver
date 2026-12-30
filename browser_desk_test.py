@@ -98,6 +98,35 @@ def exercise(browser, url):
     assert page.is_visible("#teamPolicy")
     page.click("#removeUnit")
     assert page.input_value("#lead") == "-1" and page.input_value("#count") == "1"
+    # 先手选两人，再通过属性截图新增第 4 位，验证候选人数与上阵人数独立。
+    for _ in range(2):
+        page.click("#addUnit")
+        page.locator("#roleList button:enabled").first.click()
+    page.click("#scanUnit")
+    page.evaluate(PASTE_STATS)
+    page.select_option("#unitTarget", "3")
+    page.select_option("#unitRole", index=1)
+    page.click("#applyUnit")
+    assert page.inner_text("#rosterCount") == "4 / 4" and page.is_disabled("#addUnit")
+    assert page.input_value("#count") == "3" and page.locator("#count option").count() == 4
+    page.select_option("#count", "0")
+    page.select_option("#duty", "lead")
+    page.fill("#teamSense", "39996")
+    page.reload()
+    page.wait_for_selector("#unitTabs button:nth-child(4)")
+    assert page.input_value("#count") == "0" and page.input_value("#lead") == "3"
+    assert page.evaluate("d.people[3].will===784 && d.teamSense===39996")
+    assert "最多上阵 3 台" in page.inner_text("#rosterHint")
+    page.select_option("#box", "聚光灯++")
+    assert page.input_value("#count") == "1" and page.is_disabled("#count")
+    page.click("#solve")
+    page.wait_for_selector("#report .unitTitle", timeout=25000)
+    assert page.evaluate("r.people.length===1 && r.people[0].index===3")
+    page.click("#scanUnit")
+    page.evaluate(PASTE_STATS)
+    page.wait_for_selector("#unitPreview")
+    assert "新增机体" not in page.inner_text("#unitTarget")
+    page.click("#closeScan")
     for width in (1920, 1440, 1280, 1050, 900, 390, 360):
         page.set_viewport_size(dict(width=width, height=860))
         assert page.evaluate("""()=>[...document.querySelectorAll('.setup label,main section,.supply')]

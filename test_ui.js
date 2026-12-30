@@ -48,6 +48,21 @@ test('按上阵人数和总星提示额外加成',()=>{
   assert.match(boxInfo(3,100),/已达 100★.*3 抗压/)
 })
 
+test('四人队保留所有候选，上阵人数选择仅有自动和一至三台',()=>{
+  data.boxes={通用:{}}
+  Object.assign(d,{box:'通用',count:4,people:[1,2,3,4].map(sense=>({sense}))})
+  updateCount()
+  assert.equal(d.count,3)
+  assert.equal(d.people.length,4)
+  assert.match(fields.count.innerHTML,/自动选择.*1 台.*2 台.*3 台/)
+  assert.doesNotMatch(fields.count.innerHTML,/4 台/)
+  d.count=0
+  updateCount()
+  assert.equal(d.count,0)
+  assert.match(senseHint(),/四人合计 10.*只按上阵/)
+  assert.match(senseHint({people:[{index:1},{index:2},{index:3}]}),/上阵估算 9/)
+})
+
 test('只迁移聚光灯和合锋破阵的原始盘面，保留已开格对局',()=>{
   data.boxes={'聚光灯++':{pve:'spotlight'},合锋破阵:{pve:'breakthrough'}}
   for(const [box,old] of [

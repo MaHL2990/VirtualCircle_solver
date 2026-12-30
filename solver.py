@@ -1,7 +1,7 @@
 """用布尔变量表示位置，整数变量表示星数。用独立结算器核对最终解。"""
 
 import random
-from itertools import combinations
+from itertools import combinations, permutations
 import time
 from collections import Counter, defaultdict
 from card_db import active_library
@@ -12,6 +12,7 @@ from rules import (
     BLOCK,
     BOXES,
     CORNERS,
+    MAX_LINEUP,
     using_library,
     WEIGHTS,
     focus_points,
@@ -153,7 +154,7 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 pos = rng.choice(options)
             avail.add(pos)
             extra.append(pos)
-        n = count or attempt % len(d["people"]) + 1
+        n = count or attempt % min(len(d["people"]), MAX_LINEUP) + 1
         units = {}
         lineup = rng.sample(range(len(d["people"])), n)
         lead = d.get("strategy", {}).get("lead", -1)
@@ -277,6 +278,36 @@ def deputy_attack(d, result):
                if d["people"][a["index"]].get("deputy"))
 
 
+def _experiment_choices(d, choices, results, rank):
+    """优先覆盖上阵名单，再覆盖激活特性、卡组与卡牌受益人。相同效果只留排名靠前的摆法。"""
+    def lineup(t):
+        return frozenset(a["index"] for a in t["people"])
+
+    def assignment(t):
+        return lineup(t), tuple(sorted(
+            (c["code"], c["star"], c["lost"], c["active"], tuple(sorted(c["near"]))) for c in t["cards"].values()
+        ))
+
+    ranked = sorted(choices, key=rank, reverse=True)
+    extra = []
+    for profile in (lineup, lambda t: frozenset(t["traits"]),
+                    lambda t: tuple(sorted(c["code"] for c in t["cards"].values())), assignment):
+        covered = {profile(t) for t in [*results, *extra]}
+        for t in ranked:
+            key = profile(t)
+            if key in covered:
+                continue
+            covered.add(key)
+            row = dict(t, optimal=False, fallback=False, bound=None, method="alternative",
+                       directions=["experiment"], attackTarget=offense(d, t) / 1000,
+                       deputyAttack=deputy_attack(d, t) / 1000)
+            row.pop("provenMetrics", None)
+            extra.append(row)
+            if len(extra) == 24:
+                return extra
+    return extra
+
+
 def with_plans(d, primary, candidates):
     """每个方向只推荐在该项确有优势的解，同一解可以同时胜出多个方向。"""
     count = d.get("plans", 1)
@@ -378,8 +409,24 @@ def with_plans(d, primary, candidates):
         t["directions"].append(direction)
         t["attackTarget"] = offense(d, t) / 1000
         t["deputyAttack"] = deputy_attack(d, t) / 1000
+    extra_plans = []
+    if count == 3 and d.get("experiment") is True:
+        # 三方向确定后才补充实验候选，沿用对应人数的高分摆法，最多 4+12+24 次换人复核。
+        anchors = {}
+        for t in choices:
+            size = len(t["people"])
+            if size not in anchors or rank(t) > rank(anchors[size]):
+                anchors[size] = t
+        lead = d.get("strategy", {}).get("lead", -1)
+        for size, anchor in anchors.items():
+            units, cards, extra = layout(anchor)
+            for team in permutations(range(len(d["people"])), size):
+                if lead < 0 or lead in team:
+                    consider(dict(zip(team, units.values())), cards, extra)
+        extra_plans = _experiment_choices(d, choices, results, rank)
+        winner["experimentChoices"] = extra_plans
     elapsed = round(primary["elapsed"] + time.perf_counter() - start, 2)
-    for t in results:
+    for t in [*results, *extra_plans]:
         t["elapsed"] = elapsed
     winner["alternatives"] = results[1:]
     return winner
@@ -529,6 +576,8 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
     for i in ids:
         m.add(sum(unit[i].values()) == used[i])
     m.add(sum(used) == required_count if required_count else sum(used) >= 1)
+    if not required_count and len(people) > MAX_LINEUP:
+        m.add(sum(used) <= MAX_LINEUP)
     if lead >= 0:
         m.add(used[lead] == 1)
     x = {p: {k: new() for k in stock} for p in cells}
@@ -708,7 +757,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
     if mixing or multi:
         # 同名特性只计一种。多人攻防取上阵角色平均，避免多放机体直接抬高面板。
         options["traits"] = sum(atleast(sum(v)) for v in active.values())
-        count_units = required_count or m.new_int_var(1, len(people), "")
+        count_units = required_count or m.new_int_var(1, min(len(people), MAX_LINEUP), "")
         if not required_count:
             m.add(count_units == sum(used))
         flat = total * preset.get("attackPerStar", 0)

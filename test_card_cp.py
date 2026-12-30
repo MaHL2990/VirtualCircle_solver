@@ -80,7 +80,7 @@ class TestCompiler(unittest.TestCase):
                 self.assertTrue(result["optimal"])
                 self.assertEqual(result["total"], expected)
                 self.assertLessEqual(expected, upper_stars(d))
-        for bad in (-1, 30000, True, 1.5, None):
+        for bad in (-1, 39997, True, 1.5, None):
             with self.assertRaisesRegex(ValueError, "全队总感知"):
                 rules.validate(dict(d, teamSense=bad))
 

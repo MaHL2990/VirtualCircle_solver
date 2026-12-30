@@ -17,7 +17,7 @@ const BoardReview=(()=>{
         <p id="brLegend">点击卡牌查看来源，点击空格放卡。✦ 为特殊格。</p>
         <div class="brTools"><b>上阵机体</b><button id="brAddUnit">＋ 机体</button></div>
         <div id="brUnits"></div>
-        <label class="brSenseLabel">全队总感知<input id="brSense" type="number" min="0" max="29997" placeholder="按上阵估算"></label>
+        <label class="brSenseLabel">全队总感知<input id="brSense" type="number" min="0" max="${document.getElementById('teamSense').max}" placeholder="按上阵估算"></label>
         <p id="brEstimate"></p>
       </div>
       <div class="brRight">
@@ -100,7 +100,7 @@ const BoardReview=(()=>{
   }
   function redraw(){
     by('Units').replaceChildren()
-    by('AddUnit').disabled=state.units.length>=3
+    by('AddUnit').disabled=state.units.length>=MAX_LINEUP
     by('Add').disabled=state.cards.length>=32||occupied().size===36
     state.units.forEach((u,i)=>{
       const row=document.createElement('div')

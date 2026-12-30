@@ -46,7 +46,7 @@ const Desk=(()=>{
     sync()
   }
   function append(){
-    if(d.count===d.people.length&&!data.boxes[d.box].fixedCount)d.count++
+    if(d.count===d.people.length&&d.count<MAX_LINEUP&&!data.boxes[d.box].fixedCount)d.count++
     d.people.push({...fresh(),weight:1})
   }
   function pick(index){
@@ -144,9 +144,9 @@ const Desk=(()=>{
     const summary=document.createElement('p')
     summary.textContent=[s.passive&&'初始被动 '+s.passive,s.skill&&'核心招式 '+s.skill].filter(Boolean).join(' · ')
     const next=document.createElement('p')
-    next.textContent='意志节点参考 · 技能效果未计入评分'
+    next.textContent=Experiment.source()+' · 意志节点参考 · 技能效果未计入评分'
     const stages=document.createElement('div')
-    for(const [will,name] of s.unlocks){
+    for(const [will,name] of Experiment.unlocks(a,s)){
       const tag=document.createElement('span')
       tag.classList.toggle('reached',will<=a.will)
       tag.textContent=will+' '+name
@@ -163,8 +163,8 @@ const Desk=(()=>{
       p.focus??=[...(styleOf(p)?.focus||[])]
     })
     const a=current(),role=roleOf(a.roleId)
-    $('rosterCount').textContent=d.people.length+' / 3'
-    $('addUnit').disabled=d.people.length>=3
+    $('rosterCount').textContent=d.people.length+' / '+MAX_ROSTER
+    $('addUnit').disabled=d.people.length>=MAX_ROSTER
     $('removeUnit').hidden=d.people.length===1
     $('chooseRole').replaceChildren()
     const name=document.createElement('strong'),body=document.createElement('span')
@@ -195,8 +195,8 @@ const Desk=(()=>{
       (d.people.some(p=>p.deputy)?'同攻时优先上阵副手的攻击合计。':'副手可不选。')
     $('unitTabs').replaceChildren()
     const fixed=data.boxes[d.box].fixedCount
-    $('rosterHint').hidden=!(d.count>0&&d.count<d.people.length)
-    $('rosterHint').textContent=(fixed?d.box+' 仅可上阵 ':'当前上阵 ')+d.count+' 台。'+
+    $('rosterHint').hidden=(d.count||MAX_LINEUP)>=d.people.length
+    $('rosterHint').textContent=(fixed?d.box+' 仅可上阵 ':d.count?'当前上阵 ':'自动选择，最多上阵 ')+(d.count||MAX_LINEUP)+' 台。'+
       (policy.lead>=0?'主手必上阵。':'按计算目标从候选中选择。')
     d.people.forEach((p,i)=>{
       const b=document.createElement('button'),text=document.createElement('strong'),tag=document.createElement('span')
@@ -306,6 +306,7 @@ const Desk=(()=>{
     team:'全队综合',mix:'综合评分',star:'芯盒总星',sum:'四项合计',top3:'最高三项',min:'最弱项'
   }
   function directionName(kind){
+    if(kind==='experiment')return '实验建议'
     if(kind==='overall')return planLabel[d.mode]
     if(kind==='output')return d.strategy.lead<0?'全队输出':'主手输出'
     return '生存优先'
@@ -363,6 +364,7 @@ const Desk=(()=>{
   }
   function results(root){
     plans=[root,...(root.alternatives||[])]
+    r=Experiment.advise(plans)||root
     $('planPanel').hidden=false
     $('plans').replaceChildren()
     const combined=plans.filter(p=>p.directions?.length>1)
@@ -378,7 +380,7 @@ const Desk=(()=>{
         d.mode==='star'?'解锁 '+plan.unlock.length+' 格':
         (d.mode==='team'?'偏好分 ':'目标值 ')+format(plan.values[d.mode])
       button.querySelector('small').textContent=metric
-      button.setAttribute('aria-pressed',i===0)
+      button.setAttribute('aria-pressed',plan===r)
       button.onclick=()=>{
         for(const b of $('plans').children)b.setAttribute('aria-pressed',b===button)
         r=plan;report()

@@ -40,7 +40,8 @@ def build():
                  "card-editor.css", "card-editor.js", "card-art.js", "card-art.css", "card-icons.json",
                  "rule-picker.js", "rule-picker.css", "scan.js", "import.js", "pages.js", "worker.js",
                  "board-review.js", "board-review.css", "import-review.css",
-                 "desk.css", "roster.js", "desk.js"):
+                 "desk.css", "roster.js", "desk.js", "experiment.css", "experiment.js",
+                 "role-files.js", "role-values.js", "lineup-policy.js"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
     shutil.copyfile("static/isolation.js", site / "isolation.js")
     data = dict(dbVersion=DB_VERSION, library=DATABASE, prices=PRICES, sellPrice=SELL_PRICE,

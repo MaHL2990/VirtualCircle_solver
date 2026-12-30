@@ -2,8 +2,13 @@
 
 **[下载维护版源码](https://github.com/MaHL2990/VirtualCircle_solver/archive/refs/heads/main.zip)** · [维护记录](CHANGELOG.md) · [本机启动](#启动本机版) · [自定义心得卡](#自定义心得卡) · [商店与 PT](#心得商店和-pt) · [卡库与规则](docs/card-rules/README.md)
 
-# 目前进度和安排
-目前允许用户自定义心得卡，通过逻辑函数来编写心得卡的加星逻辑。                                                                                                                                                                     下一步打算优化一下搜索算法
+## 实验功能
+
+从配队工作台顶部进入「实验功能」。在「角色数据」中可切换原始备份与玩家副本，修改技能、大招和意志成长，并按指定意志、总星预览直接加成。玩家文件保存在浏览器，可单独导入、导出。
+
+工作台最多录入 4 人，上阵最多 3 人。在「强化学习」中勾选辅助，计算后可查看心得卡摆法、上阵名单、风格和主手建议。当前未附训练好的模型，无模型时显示规则预览。导入兼容的模型后在本地推理，页面不会训练或上传战绩。
+
+[操作与示例](docs/guide.md#实验功能) · [角色数据范围](lineup_lab/role-values.md) · [奖励设计与实战验证](lineup_lab/bandit.md)
 
 
 本仓库派生自 [UtsumiEr1c3 / VCircle_optimizer](https://github.com/UtsumiEr1c3/VCircle_optimizer)。感谢原作者和贡献者提供配装求解、截图导入、浏览器运行环境，以及 58 种心得卡的 1～9 级数据和 5 种芯盒的 8 套初始盘面。原版可从 [上游网页](https://utsumier1c3.github.io/VCircle_optimizer/) 或 [上游源码](https://github.com/UtsumiEr1c3/VCircle_optimizer/archive/refs/heads/main.zip) 访问。体验本仓库的新增功能，请下载上方维护版源码。

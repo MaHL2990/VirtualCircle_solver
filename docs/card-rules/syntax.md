@@ -43,7 +43,7 @@
 - `tag(n8, '联携')` 按标签筛选。`card(board, 'vc:94301')` 选出指定 ID 的所有等级和副本。无匹配返回空集，引用库中不存在的卡 ID 报错。引号内区分大小写。
 - `|` 并集、`&` 交集、`-` 差集，均作用于两组卡。举例，`(n8 | row) & board.crit` 表示八邻或同行的所有其他会心卡。`board.same - self` 只排除当前副本，同名的另一张卡仍保留。
 - `count(adj)` 按机体数计，`max(adj.will)` 取相邻机体最高意志，`sum(team.logic)` 取上阵总逻辑。可用属性为 `logic`、`will`、`sense`。空集合的 `count`、`sum`、`max` 统一为 0。
-- `roster.sense` 用于全队感知类效果，如限流的 `roster.sense // 400`。对局可填 0～29997 的整数，省略才回退到 `sum(team.sense)`。后者始终只统计实际选中的机体。`max(adj.sense)` 仅取相邻机体的最高感知，全队值不会改变它。
+- `roster.sense` 用于全队感知类效果，如限流的 `roster.sense // 400`。对局可填 0～39996 的整数（含替补），省略才回退到 `sum(team.sense)`。后者始终只统计实际选中的机体。`max(adj.sense)` 仅取相邻机体的最高感知，全队值不会改变它。
 
 ## 运算与类型
 
