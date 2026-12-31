@@ -76,13 +76,13 @@ const LineupPolicy=(()=>{
   function value(weights,x){
     return Object.keys(baseline).reduce((s,k)=>s+x[k]*weights[k],0)
   }
-  function decide(game,result,values,catalog,loaded=null){
-    const policy=loaded?model(loaded,values.version):null
+  // 两种评分共用已复核的摆法和职责限制。队员下标始终为原候选序号。
+  function enumerate(game,result,values,catalog,accept,{noLead=false}={}){
     const choices=[result,...(result.alternatives||[]),...(result.experimentChoices||[])]
     const styles=game.people.map(p=>{
       const role=catalog.find(c=>c.id===p.roleId)
       if(!role)return []
-      return role.styles.map(style=>({
+      return role.styles.filter(s=>!p.lockStyle||s.id===p.styleId).map(style=>({
         style,entry:values.entries.find(e=>e.role===role.id&&e.style===style.id)
       })).sort((a,b)=>Number(b.style.id===p.styleId)-Number(a.style.id===p.styleId))
     })
@@ -91,16 +91,16 @@ const LineupPolicy=(()=>{
       throw Error('请给每台候选机体选择不同的角色。')
     const fixed=game.strategy.lead
     const peak=Math.max(...choices.map(p=>p.values[game.mode]))
-    let best=null,reference=null,actions=0
+    let actions=0
     for(const plan of choices){
       const indexes=plan.people.map(a=>a.index)
       if(indexes.length<1||indexes.length>3||new Set(indexes).size!==indexes.length||
         (game.count&&game.count!==indexes.length)||(fixed>=0&&!indexes.includes(fixed)))continue
-      const leads=fixed>=0?[fixed]:indexes.filter(i=>!game.people[i].deputy)
+      const leads=fixed>=0?[fixed]:noLead?[]:indexes.filter(i=>!game.people[i].deputy)
       if(!leads.length)leads.push(-1)
       const goal=peak?plan.values[game.mode]/peak:1
       const variants=plan.people.map(unit=>styles[unit.index].map(({style,entry})=>({
-        unit,style,gain:growth(entry,game.people[unit.index].will,plan.total),
+        unit,style,entry,gain:growth(entry,game.people[unit.index].will,plan.total),
       })))
       function visit(team){
         if(team.length<variants.length){
@@ -109,19 +109,26 @@ const LineupPolicy=(()=>{
         }
         for(const lead of leads){
           const x=features(game,plan,team,lead,goal)
-          const proxy=value(baseline,x)
-          const score=policy?value(policy.weights,x):proxy
-          const action={plan,team,lead,x,proxy,score}
-          if(!reference||proxy>reference.proxy)reference=action
-          if(!best||score>best.score)best=action
+          accept({plan,team,lead,x})
           actions++
         }
       }
       visit([])
     }
-    if(!best)throw Error('没有可用于实验的合法组合。')
-    return {best,reference,actions,boards:choices.length,model:policy?.name||null}
+    if(!actions)throw Error('没有可用于实验的合法组合。')
+    return {actions,boards:choices.length}
   }
-  return {schema,baseline,growth,model,decide,value}
+  function decide(game,result,values,catalog,loaded=null){
+    const policy=loaded?model(loaded,values.version):null
+    let best=null,reference=null
+    const counts=enumerate(game,result,values,catalog,action=>{
+      action.proxy=value(baseline,action.x)
+      action.score=policy?value(policy.weights,action.x):action.proxy
+      if(!reference||action.proxy>reference.proxy)reference=action
+      if(!best||action.score>best.score)best=action
+    })
+    return {best,reference,...counts,model:policy?.name||null}
+  }
+  return {schema,baseline,growth,model,decide,value,enumerate}
 })()
 if(typeof module!=='undefined')module.exports=LineupPolicy

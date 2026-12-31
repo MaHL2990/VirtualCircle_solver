@@ -14,6 +14,9 @@ def exercise(browser, url, shots=None):
     page = context.new_page()
     page.set_default_timeout(8000)
     errors = []
+    workers = []
+    page.on("worker", lambda worker: workers.append(worker.url))
+    page.on("console", lambda msg: errors.append(msg.text) if "场景评分线程无法启动" in msg.text else None)
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("dialog", lambda dialog: dialog.accept())
 
@@ -40,8 +43,21 @@ def exercise(browser, url, shots=None):
     page.wait_for_selector("#labFields input")
     first = page.get_by_label("小星星 · 初始星星层数", exact=True)
     assert first.input_value() == "4" and not first.is_editable()
-    assert page.locator("#labRoles button").count() == 13
+    assert page.locator("#labRoles button").count() == 12
+    assert "伊万" not in page.inner_text("#labRoles")
+    assert "2026-12-29" in page.text_content("#labVersion")
     screenshot("skills")
+    page.locator("#labRoles button", has_text="雪糕").click()
+    page.click('#labKinds [data-kind="ultimate"]')
+    assert page.locator("#labFields details").count() == 0
+    assert "尚未核实" not in page.inner_text("#labFields")
+    for name in ("屠龙", "屠龙+"):
+        rate = page.get_by_label(name + " · 单段基础伤害倍率", exact=True)
+        assert rate.input_value() == "9.5" and "950%" in rate.locator("..").inner_text()
+    page.locator("#labRoles button", has_text="白神遥").click()
+    page.click('#labKinds [data-kind="skill"]')
+    assert page.inner_text("#labFields").count("0.4%") == 2
+    page.locator("#labRoles button", has_text="星瞳").click()
     old_tab = page.context.new_page()
     old_tab.goto(url + "#learning")
     old_tab.wait_for_selector("#labEnabled")
@@ -113,21 +129,84 @@ def exercise(browser, url, shots=None):
     page.click("#openLab")
     page.click("#labPolicy")
     page.check("#labEnabled")
+    assert page.locator("#labState").count() == 0 and "双方剩余比例" not in page.inner_text("#policyLab")
+    assert page.locator('#labEnemyMode [aria-pressed="true"]').inner_text() == "未知"
+    assert not page.is_visible("#labEnemy") and not page.is_visible("#labClues")
+    assert page.locator("#labPanels span").count() == 35
+    even = page.inner_text("#labPanels")
+    page.select_option("#labPreviewTier", "较强")
+    assert page.inner_text("#labPanels") != even
+    page.select_option("#labPreviewTier", "同等")
     screenshot("policy")
     page.click("#labRun")
     page.wait_for_selector("#labAdvice .labLead", timeout=45000)
     assert "规则预览" in page.inner_text("#labAdvice")
+    assert any("lineup-rank-worker.js" in w for w in workers), workers
+    assert "21 场景" in page.inner_text("#labAdvice")
     assert "替补" in page.inner_text("#labAdvice")
     assert page.locator("#labAdvice .labTeam span").count() == 3
+    assert page.is_checked("#smartEnabled")
+    assert "均衡分" in page.inner_text(".comparison")
+    assert "特殊格净收益" in page.inner_text(".rankDelta")
+    choices = []
+    for tab in page.locator("#plans button").all():
+        tab.click()
+        choice = page.evaluate("({dirs:r.directions,scores:r.rank.scores,lead:r.rank.lead,team:r.rank.members.map(m=>m.styleName)})")
+        assert all(name in page.inner_text("#labAdvice .labTeam") for name in choice["team"])
+        choices.append(choice)
+    assert sorted(k for choice in choices for k in choice["dirs"]) == ["output", "overall", "survival"]
+    for choice in choices:
+        for k in choice["dirs"]:
+            assert choice["scores"][k] == max(c["scores"][k] for c in choices)
+    page.locator("#plans button").first.click()
     assert page.is_disabled("#labView") and "建议主手" in page.inner_text("#report")
+    screenshot("directions")
     page.click("#toggle")
     assert not page.is_disabled("#labView")
     page.click("#labView")
     page.click("#labAdvice summary")
-    trial = export("#labAdvice details button")
+    trial = export("#labExportTrial")
     assert trial["source"] == "rule" and trial["outcome"] is None and not trial["adopted"]
-    assert trial["action"]["lead"] == 3 and len(trial["action"]["cards"]) == 1
+    assert trial["action"]["lead"] == choices[0]["lead"] and len(trial["action"]["cards"]) == 1
+    assert trial["action"]["scores"] == choices[0]["scores"]
+    assert trial["context"]["trial"]["mode"] == "unknown"
+    samples = trial["action"]["samples"]
+    scenarios = trial["context"]["trial"]["scenarios"]
+    assert len(scenarios) == len(samples) == 21
+    assert [s["id"] for s in scenarios] == [s["id"] for s in samples]
+    assert "enemy" not in trial["context"]["trial"]
+    assert not {"life", "guard", "enemyLife", "enemyGuard"}.intersection(trial["context"]["trial"])
+    for k, risk in (("overall", .3), ("output", 0), ("survival", .5)):
+        values = [s["scores"][k] for s in samples]
+        assert abs((1-risk)*sum(values)/21 + risk*min(values) - trial["action"]["scores"][k]) < 1e-8
+    assert page.locator(".scenarioGrid button").count() == 21
+    page.evaluate("window.scrollTo(0,0)")
+    screenshot("scenarios")
+    for width in (820, 390, 360):
+        page.set_viewport_size(dict(width=width, height=880))
+        assert page.evaluate("""()=>[...document.querySelectorAll('#labAdvice, .scenarioGrid, .sceneMetrics, .scenarioSample')]
+            .every(el=>el.scrollWidth<=el.clientWidth+2 && el.getBoundingClientRect().right<=innerWidth+1)"""), width
+    page.set_viewport_size(dict(width=1366, height=850))
+    page.select_option("#sceneAxis", "survival")
+    page.click('.scenarioGrid [data-scene="19"]')
+    assert scenarios[19]["label"] in page.inner_text(".scenarioSample")
+    assert page.evaluate("r.rank.selected===19")
+    assert export("#labExportTrial") == trial
+    assert trial["action"]["lead"] in [t["index"] for t in trial["action"]["team"]]
     screenshot("suggestion")
+    page.click("#labAdvice summary")
+    for width in (1366, 1040, 820, 390, 360):
+        page.set_viewport_size(dict(width=width, height=850))
+        bad = page.evaluate("""()=>[...document.querySelectorAll('#labAdvice,#plans,#plans button,.comparison,#smartControl')]
+          .filter(el=>el.scrollWidth>el.clientWidth+2||el.getBoundingClientRect().right>innerWidth+1)
+          .map(el=>[el.id,el.className,el.scrollWidth,el.clientWidth])""")
+        assert not bad, (width, bad)
+    page.set_viewport_size(dict(width=1366, height=850))
+    page.click("#inspectSynergy")
+    page.wait_for_selector(".synCalc", state="attached")
+    assert scenarios[19]["label"] in page.inner_text("#synOrigin")
+    assert all(name in page.inner_text(".synSkillList") for name in choices[0]["team"])
+    page.click("#labBack")
     page.click("#openLab")
     page.click("#labPolicy")
     page.click("#policyLab summary")
@@ -149,7 +228,7 @@ def exercise(browser, url, shots=None):
     if not page.is_disabled("#labView"):
         page.click("#labView")
     page.click("#labAdvice summary")
-    decision = export("#labAdvice details button")
+    decision = export("#labExportTrial")
     assert decision["source"] == "model" and decision["action"]["lead"] == 0
     assert sorted(a["index"] for a in decision["action"]["team"]) == sorted(page.evaluate("r.people.map(a=>a.index)"))
     assert page.evaluate("d.strategy.lead===-1 && d.people.length===4")
@@ -169,6 +248,95 @@ def exercise(browser, url, shots=None):
     page.reload()
     page.wait_for_selector("#labEnabled")
     assert page.evaluate("d.strategy.lead===-1")
+    # A separate old player file may still be present under the previous key.
+    previous = page.evaluate("""()=>{
+      const legacy=RoleValuesLegacy,file=structuredClone(RoleValues)
+      file.label=legacy.label
+      file.version=legacy.version
+      for(const e of file.entries)for(const g of e.growth)if(legacy.args[g.id])g.args=legacy.args[g.id]
+      file.entries[0].growth[0].args[0].value=9
+      file.entries.push({role:90019001,style:1,growth:[]})
+      const raw=JSON.stringify({player:true,file,enabled:true,model:{snapshot:legacy.version}})
+      localStorage.setItem('xuhuan.experiment.v1.'+legacy.version,raw)
+      localStorage.removeItem('xuhuan.experiment.v1.'+RoleValues.version)
+      history.replaceState(null,'','#experiments')
+      return raw
+    }""")
+    page.reload()
+    page.wait_for_selector('#labPlayer[aria-pressed="true"]')
+    page.locator("#labRoles button", has_text="星瞳").click()
+    assert first.input_value() == "9" and not page.is_checked("#labEnabled")
+    page.locator("#labRoles button", has_text="东爱璃").click()
+    assert page.get_by_label("璃之宝库+ · 格挡最高时共获得圣衣层数").input_value() == "3"
+    page.click("#labOriginal")
+    assert page.evaluate("raw=>localStorage.getItem('xuhuan.experiment.v1.'+RoleValuesLegacy.version)===raw", previous)
+    page.click("#labBack")
+    page.wait_for_selector("#workbench")
+    page.evaluate("""()=>{
+      d.grid='OOTOOX'+'OOTOOX'+'XXXXXX'.repeat(4)
+      d.count=2;d.budget=0;d.seconds=1;d.strategy.lead=-1;d.mode='team'
+      d.stock={'放手一搏':[1,20],'暴言':[1,25]};d.shop={};d.required=['放手一搏','暴言']
+      d.people=[{...fresh(),name:'七海',roleId:90004001,styleId:2,logic:200,will:300,base:[480,510,350,400],lockStyle:true},
+        {...fresh(),name:'星瞳',roleId:90003001,styleId:2,logic:200,will:630,base:[475,370,400,320],lockStyle:true}]
+      form()
+    }""")
+    page.check("#smartEnabled")
+    page.click("#smartOptions")
+    page.click('#labEnemyMode [data-mode="manual"]')
+    assert page.is_visible("#labEnemy") and page.is_hidden("#labPreviewTier")
+    enemy = page.locator("#labEnemy input").nth(2)
+    enemy.fill("-1")
+    page.click("#labRun")
+    assert page.is_visible("#labEnemy") and not enemy.evaluate("el=>el.validity.valid")
+    enemy.fill("493")
+    enemy.press("Tab")
+    page.click('#labEnemyMode [data-mode="partial"]')
+    page.select_option("#labEnemyRole", "90004001")
+    page.select_option("#labEnemyStyle", "2")
+    known = page.locator("#labKnown input").first
+    known.fill("0")
+    known.press("Tab")
+    assert page.locator("#labPanels .knownPoint").all_inner_texts() == ["0"]*7
+    # 模拟旧版残血存档，刷新后应保留敌方线索，丢弃伤害状态。
+    page.evaluate("""()=>{
+      const key='xuhuan.experiment.v1.'+RoleValues.version, file=JSON.parse(localStorage.getItem(key))
+      Object.assign(file.trial,{life:1,enemyLife:40,guard:20,enemyGuard:10})
+      localStorage.setItem(key,JSON.stringify(file))
+    }""")
+    page.reload()
+    page.wait_for_selector("#labKnown input")
+    assert known.input_value() == "0" and page.input_value("#labEnemyStyle") == "2"
+    page.set_viewport_size(dict(width=360, height=850))
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    page.set_viewport_size(dict(width=1366, height=850))
+    screenshot("partial")
+    page.click("#labRun")
+    page.wait_for_selector("#labAdvice .labTeam", timeout=45000)
+    page.click("#labAdvice summary")
+    partial = export("#labExportTrial")["context"]["trial"]
+    assert partial["mode"] == "partial" and len(partial["scenarios"]) == 21
+    assert not {"life", "guard", "enemyLife", "enemyGuard"}.intersection(partial)
+    assert all(s["enemy"][0] == 0 for s in partial["scenarios"])
+    page.click("#smartOptions")
+    page.click('#labEnemyMode [data-mode="manual"]')
+    assert enemy.input_value() == "493"
+    page.select_option("#labLeadChoice", "none")
+    page.select_option("#labWon", "-会心")
+    page.click("#labRun")
+    page.wait_for_selector("#labAdvice .labTeam", timeout=45000)
+    assert page.evaluate("r.rank.lead===-1 && r.rank.members.every(m=>m.style===2) && r.rank.cards.length===2")
+    page.click("#labAdvice summary")
+    advice = page.inner_text("#labAdvice")
+    assert page.locator(".scenarioGrid").count() == 0
+    manual = export("#labExportTrial")
+    assert manual["context"]["trial"]["enemy"] == [460, 560, 493, 540]
+    assert len(manual["action"]["samples"]) == 1
+    assert manual["action"]["samples"][0]["scores"] == manual["action"]["scores"]
+    assert "星德斩+" in advice
+    assert page.evaluate("r.rank.cases.length===1")
+    assert all(part in advice for part in ("满同接、满抗压开局", "会心失利", "主手留空", "放手一搏", "暴言")), advice
+    assert page.locator(".rankSkill").count() > 0
+    screenshot("synergy-plan")
     assert not errors, errors
     context.close()
 

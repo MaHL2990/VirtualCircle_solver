@@ -1,0 +1,142 @@
+/* 试算页沿用实验页的启用色，紫色代表我方，青色代表敌方。 */
+#battleLab{--us:#5b3bce;--them:#087a71;line-height:1.6}
+#battleLab section,#battleLab div,#battleLab details{min-width:0;overflow-wrap:anywhere}
+#battleLab h2{gap:8px;justify-content:flex-start;flex-wrap:wrap}
+#battleLab h2:before{content:"";height:16px;width:4px;border-radius:4px;background:#866cf5}
+#battleLab .labBar h2{margin:0}
+#battleLab .labBar h2:before{display:none}
+#battleLab .labBar small{padding:2px 7px;border-radius:5px;color:var(--us);font-size:12px;background:#eeeaff}
+#battleLab .labBar p{margin:2px 0 0}
+#battleLab .labBar .labInline{gap:7px}
+#battleLab .labBar label{font-size:12px;margin:0}
+#battleStatus{border:1px solid #d1c9fc;border-radius:10px;background:#f5f3ff;color:#4e39b0;padding:9px 14px;margin-bottom:var(--gap);font-size:13px;scroll-margin-top:12px}
+#battleStatus.btError{border-color:#f3bdb0;background:#fff1ec;color:#a2311e}
+#battleLab .btLayout{display:grid;grid-template-columns:minmax(310px,30%) minmax(0,1fr);gap:var(--gap)}
+#battleLab select,#battleLab input[type=number]{height:34px;padding:4px 6px;border-color:#dce1ed;background:var(--surface);font-size:13px;font-weight:600}
+#battleLab input[type=number]:focus{background:white}
+#battleLab input:invalid{border-color:#d76f49}
+#battleLab summary{font-weight:600;font-size:13px}
+#battleLab .btFold{padding:14px 18px}
+#battleLab .btFold>details{margin:0}
+#battleLab .btFold>details>summary{font-size:15px;color:#313958}
+#battleLab .btFold>details[open]>summary{margin-bottom:10px;color:var(--us)}
+#battleLab .btFold .labInline{margin-top:12px}
+#battleLab .btTwo,#battleLab .btThree,#battleLab .btFour,#battleLab .btRound,#battleLab .btTeams,#battleLab .btStats{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:8px
+}
+#battleLab .btThree{grid-template-columns:1fr 1fr 1.35fr}
+#battleLab .btFour{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#battleLab .btCheck{display:flex;align-items:center;gap:6px;color:#414a6c;font-size:13px;margin-top:10px;cursor:pointer}
+#battleLab .btCheck input{height:16px;width:16px;margin:0}
+#battleLab .btRound{border-top:1px solid var(--border);margin-top:14px;padding-top:10px}
+#battleLab .btRound b{grid-column:1/-1;font-size:13px;color:#3d4763}
+#battleLab #battleRun{width:100%;padding-block:10px;margin-top:18px;font-size:15px}
+#battleLab #battleVolume{font-size:12px}
+#battleLab #battleSettings>label{margin-top:10px}
+#battleLab #battleJSON{background:#f8f9fc;border:1px solid var(--border);border-radius:8px;color:#303655;resize:vertical;padding:10px;width:100%;margin-top:10px;font:12px/1.5 Consolas,monospace;tab-size:2}
+#battleLab #battleJSON:focus{outline:2px solid #9177ee}
+#battleLab .btTeams{align-items:start;gap:14px}
+.btTeam{--tone:var(--us);--wash:#f5f3ff;--edge:#dfd9ff;background:var(--wash);padding:15px;border:1px solid var(--edge);border-radius:12px}
+.btTeam+.btTeam{--tone:var(--them);--wash:#f0faf9;--edge:#c5ebe6}
+.btSide{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--tone)}
+.btSide strong{font-size:16px}
+#battleLab .btTeam>p{margin:4px 0 8px;font-size:12px;color:#545e78}
+#battleLab .btTeam input[type=number],#battleLab .btTeam select{background:white}
+#battleLab .btTeam input:disabled{background:#ffffff7d;color:#58617c;opacity:1}
+#battleLab .btTeam summary{color:var(--tone)}
+.btMember{border-top:1px solid var(--edge);margin-top:10px;padding-top:10px}
+.btMember b{font-size:13px;color:var(--tone)}
+.btMember .btThree,.btMember .btTwo,.btMember .btFour,.btMember details>label{margin-top:7px}
+#battleLab #battleSource{margin-top:14px}
+#battleComparison .btHeading{align-items:baseline;justify-content:space-between}
+#battleComparison small{font-size:12px;color:var(--muted)}
+.btAxis{display:grid;grid-template-columns:minmax(40px,auto) minmax(0,1fr) 42px minmax(0,1fr) minmax(40px,auto);gap:8px;align-items:center;margin-block:4px;text-align:center;font-size:12px;color:#616c88}
+.btAxis strong:first-child{color:var(--us);text-align:left}
+.btAxis strong:last-child{color:var(--them);text-align:right}
+.btTrack{height:7px;border-radius:4px;background:#eef1f7}
+.btTrack i{display:block;height:100%;border-radius:inherit;background:#8d75ef;margin-left:auto}
+.btTrack:last-of-type i{margin-left:0;background:#41b2a5}
+#battleLab #battleSource p,#battleLab .btOverview p{font-size:12px;margin:6px 0 0}
+#battleResult,#battleReplay{scroll-margin-top:14px}
+#battleLab .btOverview{background:linear-gradient(114deg,#202947,#30295b 90%);color:white;border:0}
+#battleLab .btOverview p,#battleLab .btOverview summary{color:#d8d7fa}
+#battleLab .btOverview button{color:#203027;background:#ddfa9c;border-color:#ddfa9c}
+#battleLab .btOverview button:hover{background:#efffca}
+#battleLab .btOverview h2:before{background:#dfff97}
+#battleLab .btHeading,.btLegend,.btPaging,.btMoment{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#battleLab .btHeading h2{margin:0 auto 0 0}
+#battleLab .btStats{grid-template-columns:1fr 1fr .85fr 1.5fr;color:#d0d2ed;font-size:12px;padding:14px 0;border-bottom:1px solid #ffffff2b}
+.btStats strong{font-size:clamp(17px,1.65vw,24px);line-height:1.4;color:#fff;display:block}
+.btStats div:first-child strong{color:#dfff97}
+.btSplit{display:flex;flex-wrap:wrap;gap:4px 24px;margin:10px 0 5px;font-size:13px;color:#e8f9c0}
+.btRanking{margin-top:10px}
+.btRankRow{display:grid;grid-template-columns:1.5fr 1.6fr .7fr 80px;align-items:center;gap:8px;border-bottom:1px solid #e9ebf6;padding:8px;font-size:13px}
+.btRankRow:first-child{color:var(--muted);padding-block:6px;font-size:12px}
+.btRankRow:last-child{border-bottom:0}
+.btRankRow small{display:block;color:var(--muted);font-size:11px}
+.btRankRow.btActive{background:#f6f4ff}
+.btRankRow b{font-weight:600}
+.btMeter{display:flex;align-items:center;gap:6px}
+.btMeter>div{flex:1;background:#ececf7;border-radius:4px}
+.btMeter>div>span{display:block;height:7px;border-radius:4px;background:#8a76f4}
+.btMeter b{min-width:48px;text-align:right;color:var(--us)}
+#battleLab .btRankRow button{padding:5px 8px;font-size:12px;color:var(--us)}
+.btStages{display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));margin-top:13px}
+.btStage{display:flex;flex-direction:column;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:12px;color:#58607b}
+.btStage strong{color:#262e49;font-weight:600;font-size:18px}
+#battleLab .btReplay h3{margin-top:18px}
+.btLegend{gap:5px 18px;font-size:12px}
+.btLegend b{color:var(--us)}
+.btLegend b+b{color:var(--them)}
+.btLegend b:before{content:"";display:inline-block;width:16px;border-top:2px solid currentColor;margin:0 6px 3px 0}
+.btLegend b+b:before{border-top-style:dashed}
+.btReplay svg{display:block;width:100%;height:112px;margin:9px 0 15px}
+.btTimeline .btTwo{margin-top:10px;scroll-margin-top:12px}
+.btTimeline .btLog{margin-top:14px}
+#battleLab .btEvent{margin:0;border-top:1px solid var(--border)}
+#battleLab .btEvent summary{padding:10px 0;list-style:none;color:#303856;font-weight:400}
+.btEvent summary::-webkit-details-marker{display:none}
+.btMoment{font-size:12px;color:var(--muted)}
+.btMoment b{color:#3d4764;padding:1px 7px;background:#f0f3f9;border-radius:5px}
+.btEvent[data-team="0"] b{color:var(--us)}
+.btEvent[data-team="0"] .btMoment b{background:#f0ecff}
+.btEvent[data-team="1"] b{color:var(--them)}
+.btEvent[data-team="1"] .btMoment b{background:#dcf6f1}
+.btMoment strong{font-size:14px;color:#344061;margin-left:auto}
+.btMoment:after{content:"＋";font-size:14px;color:var(--us)}
+.btEvent[open] .btMoment:after{content:"－"}
+.btEventText{margin-top:4px}
+.btEventStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;background:#f8f9fd;padding:8px 12px;font-size:12px;color:var(--muted);margin-bottom:10px;border-radius:8px}
+.btEventStats b{display:block}
+.btPaging{padding-top:10px;justify-content:center;color:var(--muted);font-size:12px}
+#battleCalibrationReport{scroll-margin:14px}
+.btCalibration .btTrial{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:3px 8px;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px}
+.btCalibration .btTrial small{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.btCalibration .btTrial .btMissing{color:#a3461e}
+@media(max-width:1030px){
+  #battleLab .btTeams{grid-template-columns:minmax(0,1fr)}
+  #battleLab .btStats,.btEventStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  #battleLab .btLayout{display:block}
+  #battleLab .btTeams{gap:10px}
+  #battleLab .labBar .labInline{width:100%}
+  #battleLab .labBar label{width:100%}
+  #battleLab .labBar .labInline button{flex:1;padding-inline:5px;font-size:12px;white-space:normal}
+}
+@media(max-width:540px){
+  #lab header nav button{padding-inline:3px}
+  #battleLab .btTeam{padding:11px}
+  #battleLab .btTeam input{padding-inline:4px}
+  .btRankRow{font-size:12px;padding-inline:2px;gap:4px;grid-template-columns:minmax(0,1fr) 52px 36px 66px}
+  .btMeter>div{display:none}
+  .btRankRow:first-child>span{font-size:11px}
+  #battleLab .btRankRow button{padding-inline:4px;font-size:12px}
+  .btRankRow small{font-size:10px}
+  .btStats strong{font-size:17px}
+  #battleLab .btFold{padding-inline:14px}
+}
+@media(max-width:350px){
+  #lab header nav button{font-size:12px}
+  .btStages{grid-template-columns:1fr 1fr}
+}

@@ -24,6 +24,17 @@ class SnapshotTest(unittest.TestCase):
             first = build(source,out,"first")
             b = first.read_bytes()
             self.assertEqual(first,build(source,out,"first"))
+            html = (out/"index.html").read_text(encoding="utf8")
+            ui = json.JSONDecoder().raw_decode(html.split("const db=", 1)[1])[0]
+            self.assertNotIn(90019001, {s["id"] for s in ui["entries"]})
+            self.assertFalse({19001, 19002} & {t["Type"] for t in ui["tokens"]})
+            from lineup_lab import balance
+            if ui["version"] == balance.BASE_SNAPSHOT:
+                values = {g["id"]: dict(g["args"]) for s in ui["entries"] for g in s["growth"] if g.get("skill")}
+                self.assertEqual(values[990011025]["fpAoyiRate"], 9.5)
+                self.assertEqual(values[990013027]["damage.900138024"], 2)
+                self.assertEqual([t["num"][0]["Value"] for t in ui["tokens"] if t["Type"] == 13001],
+                                 [0.004, 0.004])
             with sqlite3.connect(first) as db:
                 self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM roster").fetchone()[0],

@@ -2,6 +2,12 @@
 
 独立的本地研究工具。读取已提供的 MasterData 文本快照，生成可查询的 SQLite 角色库和可离线打开的单文件页面。主计算器从这里生成的 SQLite 快照导出精简角色表。生成物默认保存在仓库忽略的 `local/lineup-lab/`，不会自动上传。
 
+## 战斗规则复算
+
+在项目根目录运行 `python -m lineup_lab.battle_sim` 可查看从满状态到胜负结算的演示战报。输入文件可直接使用网页导出的配置或战报。参见[5.2 动态模拟](../docs/battle-simulation.md)和[观测校准](../docs/battle-calibration.md)。
+
+在仓库根目录运行 `python -m lineup_lab.battle_audit`，可查看一次拼点、行动、命中、伤害和爆点计分的分步示例。已有原始快照时，追加 `--verify --save` 可核对本地表并在 `local/battle-audit/` 更新核查结果。输入条件、公式、证据和仍缺的实战数据见[5.1 战斗规则还原](../docs/battle-rules.md)。该工具独立运行，战前评级和训练均不调用它。
+
 ## 导入与更新
 
 在项目根目录使用 Python 3.10 或更高版本运行。构建只使用标准库。源目录下需要有 `Tables`、`Configs/Buff` 和 `Enums.json`。没有数据时请使用你有权使用的本地快照。此工具不包含下载器。

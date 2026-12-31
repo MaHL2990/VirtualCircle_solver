@@ -25,6 +25,75 @@ def native():
             server.shutdown()
 
 
+def exercise_traits(page):
+    # 内置特性不应在普通界面露出表达式。遍历全部卡，验证固定值和每个成长参数可切换。
+    assert page.evaluate("""()=>{
+        let count=0
+        for(const c of Object.values(data.cards)){
+            if(!c.trait)continue
+            document.querySelector('#ceList [title="'+c.name+'"]').click()
+            $('ceTabs').children[2].click()
+            const picker=document.querySelector('.ceTuneMenu select')
+            if(!picker || picker.options.length!==Object.keys(c.trait.params).length ||
+                $('cePanel').innerText.includes('{') || document.querySelector('.ceRaw').open)
+                throw Error(c.name+'预览未正确显示')
+            for(const option of picker.options){
+                picker.value=option.value
+                picker.onchange()
+                if(!document.querySelector('.ceAmount').value ||
+                    Array.isArray(c.trait.params[option.value])!==!!document.querySelector('.ceChart'))
+                    throw Error(c.name+'数值编辑器未载入')
+            }
+            count++
+        }
+        return count
+    }""") == 46
+    page.locator('#ceList [title="放手一搏"]').click()
+    page.locator('#ceTabs button').nth(2).click()
+    page.fill('#ceLogic', '400')
+    assert page.inner_text('.ceNormal strong') == '+3%'
+    assert page.inner_text('.ceWin strong') == '+9.4%'
+    assert page.input_value('.ceAmount') == '3'
+    assert page.is_disabled('#ceSave')
+    page.set_viewport_size(dict(width=390, height=760))
+    assert page.evaluate("$('ceScroll').scrollWidth<=$('ceScroll').clientWidth")
+    page.fill('.ceAmount', '')
+    page.click('#ceSave')
+    page.wait_for_selector('#ceMessage.ceError')
+    page.fill('.ceAmount', '4.5')
+    assert page.inner_text('.ceNormal strong') == '+4.5%'
+    page.select_option('.ceTuneMenu select', 'fCrushAddRatio')
+    assert page.input_value('.ceAmount') == '9.4'
+    page.set_viewport_size(dict(width=1230, height=820))
+    page.click('#ceSave')
+    page.wait_for_selector('#ceMessage.ceGood', timeout=60000)
+    assert page.evaluate("""()=>{
+      const original=data.library.cards['vc:92404'].trait.params
+      const edited=data.cards.放手一搏.trait.params
+      return edited.fDirectBaseRatio[8]===.045 && original.fDirectBaseRatio[8]===.03 &&
+        edited.fDirectBaseRatio[9]===original.fDirectBaseRatio[9] && edited.fCrushAddRatio[8]===.094
+    }""")
+    page.click('#ceRemove')
+    page.wait_for_selector('#ceMessage.ceGood')
+    page.locator('#ceList [title="连吃带拿"]').click()
+    page.locator('#ceTabs button').nth(2).click()
+    assert page.input_value('.ceAmount') == '0.1'
+    page.fill('.ceAmount', '0.25')
+    assert '0.25点' in page.inner_text('.ceNormal strong')
+    page.get_by_role('button', name='设为成长曲线').click()
+    page.select_option('.ceCurveControls select', '16')
+    assert page.input_value('#ceLogic') == '800'
+    page.fill('.ceAmount', '0.3')
+    assert '0.30点' in page.inner_text('.ceNormal strong')
+    page.get_by_role('button', name='改为固定值').click()
+    assert page.input_value('.ceAmount') == '0.3'
+    page.click('.ceRaw summary')
+    page.fill('[aria-label="fBaseAPRecover"]', '0.5')
+    assert page.input_value('.ceAmount') == '0.5'
+    page.fill('[aria-label="常态效果"]', '自定义回复 {fBaseAPRecover|fixed2} 点')
+    assert page.inner_text('.ceNormal strong') == '自定义回复 0.50 点'
+
+
 def exercise(browser, url, static):
     page = browser.new_page(service_workers="block", viewport=dict(width=1230, height=820))
     page.set_default_timeout(8000)
@@ -43,6 +112,7 @@ def exercise(browser, url, static):
         return icons.length===58 && new Set(icons.map(i=>i.src)).size===58 &&
             icons.every(i=>i.naturalWidth>0 && i.src===CardArt.builtin(data.cards[i.closest('button').title].id))
     }""")
+    exercise_traits(page)
     page.locator('#ceList [title="中门对狙"]').click()
     assert page.evaluate("document.querySelector('#ceArt img').src===CardArt.builtin('vc:93402')")
     assert page.is_disabled("#ceSave")

@@ -6,8 +6,16 @@ const tools={O:'开放',T:'特殊',L:'锁定',S:'锁定特殊',X:'禁用'}
 const desc={sum:'每种策略取上阵者最高值，再相加。',star:'比较全盘有效星数，含机体星数。',min:'优先提高四项中的最低值。同分时看总星。',top3:'四项最高拼点取前三项相加。'}
 // 自定义卡库反复编辑时复用同一存档位置，记录完整版本，避免每次保存都多留一份对局。
 const gameKey=v=>'xuhuan.v2.'+v.replace(/\+.*/, '+custom')
-const gameRecord=(game,v)=>JSON.stringify({d:game,dbVersion:v,example,defaultSeconds:data.sample.seconds,
-  snapshot:BoardReview.snapshot(game)})
+let pendingRosterBackup
+function storeGame(game,v){
+  // 首次自动保存前备份旧阵容。如存储空间不足，停止写入，避免覆盖原局。
+  if(pendingRosterBackup){
+    localStorage.setItem(...pendingRosterBackup)
+    pendingRosterBackup=null
+  }
+  localStorage.setItem(gameKey(v),JSON.stringify({d:game,dbVersion:v,example,defaultSeconds:data.sample.seconds,
+    snapshot:BoardReview.snapshot(game)}))
+}
 const coord=p=>'ABCDEF'[p%6]+(Math.floor(p/6)+1)
 const fresh=()=>({logic:0,will:0,sense:0,base:[0,0,0,0],attack:40,pressure:400,highest:''})
 let data,d,r,brush='O',editing=true,example=true,version=0,cache={}
@@ -38,7 +46,7 @@ function restoreGrid(box,grid){
 function save(){
   try{
     if(data.cardOverrides&&!CardEditor.current())throw Error('卡库已更新')
-    localStorage.setItem(gameKey(data.dbVersion),gameRecord(d,data.dbVersion))
+    storeGame(d,data.dbVersion)
     $('saved').textContent=example?'演示数据 · 已自动保存':'本机已自动保存'
   }
   catch{$('saved').textContent='浏览器未允许保存'}
@@ -77,6 +85,7 @@ function senseHint(result){
   return '全队 '+sense+(estimate==null?'':' · 上阵 '+estimate)+bonus
 }
 function changed(clear=true){
+  Experiment.cancel()
   version++;r=null;editing=true
   $('labAdvice').hidden=true
   $('searchProgress').hidden=true
@@ -217,26 +226,11 @@ function showCard(code){
   if($('cap').options&&![...$('cap').options].some(o=>Number(o.value)===cap))$('cap').add(new Option(cap+'★',cap))
   $('cap').value=cap
 }
-// 原表每 50 点采样一次，省略末尾重复值。按 32 位小数还原定点数，避免在取整边界多算一点。
-function traitValue(values,logic){
-  if(!Array.isArray(values))return values
-  const scale=2**32
-  const fixed=x=>Math.floor(x*scale)/scale
-  const x=Math.min(fixed(Math.max(0,logic)/50),values.length-1)
-  const i=Math.floor(x),lo=fixed(values[i]),hi=fixed(values[Math.ceil(x)])
-  return lo+fixed((hi-lo)*(x-i))
-}
 function traitText(c,logic){
-  const t=c.trait
-  const render=text=>text.replace(/\{(\w+)\|(\w+)\}/g,(_,key,fmt)=>{
-    const v=traitValue(t.params[key],logic)
-    if(fmt==='int')return Math.trunc(v)
-    if(fmt==='points')return Math.round(v*100)
-    if(fmt==='fixed2')return v.toFixed(2)
-    return Math.round(v*(fmt==='pct'?10:1000))/10+'%'
-  })
-  const note=Object.values(t.params).some(v=>Array.isArray(v)&&v.length>1)?'芯盒逻辑 '+logic:'固定效果'
-  return render(t.effect)+'（'+note+'） · 常态 '+render(t.normal)+' · '+c.kind+'胜出 '+render(t.win)
+  const t=CardMechanics.preview(c,logic)
+  if(!t)return '特性数值暂时无法预览，请核对卡库参数。'
+  const note=Object.values(c.trait.params).some(v=>Array.isArray(v)&&v.length>1)?'芯盒逻辑 '+logic:'固定效果'
+  return t.effect+'（'+note+'） · 常态 '+t.normal+' · '+c.kind+'胜出 '+t.win
 }
 function detail(p){
   const a=r.cards[p], c=data.variants[a.code]
@@ -249,6 +243,7 @@ function detail(p){
 function draw(){
   const show=r&&!editing
   Experiment.indicate(show?r:null)
+  $('inspectSynergy').hidden=!show
   $('title').textContent=show?'推荐摆放  ·  '+r.total+' ★':'编辑芯盒'
   $('toggle').hidden=!r;$('toggle').textContent=show?'编辑格子':'查看推荐'
   $('accept').disabled=!show||!r.unlock.length
@@ -332,7 +327,8 @@ function report(){
   const direction=r.directions?.[0]
   const targetLabel=direction==='output'?'  ·  '+(d.strategy.lead<0?'队均':'主手')+'攻击 '+r.attackTarget:
     direction==='survival'?'  ·  平均抗压 '+r.metrics.pressure/1000:r.parts?'':'  ·  目标值 '+Desk.format(v)
-  status(r.reused?'沿用其他目标找到的高星摆法，点击计算可继续搜索总星。':
+  status(r.rank?'协同推荐 · '+r.elapsed+' 秒求解 · 已复核合法候选，未证全局最优':
+    r.reused?'沿用其他目标找到的高星摆法，点击计算可继续搜索总星。':
     (r.optimal?'已证最优':r.fallback?'候选方案，未证最优':'限时推荐，未证最优')+'  ·  '+r.elapsed+' 秒'+targetLabel+
     (!r.optimal&&r.bound!=null?'  ·  上界 '+Desk.format(r.bound):'')+proof+'  ·  '+method)
   const lines=[ShopUI.report(r.trade),'<section>']
@@ -358,7 +354,7 @@ function report(){
   if(data.boxes[d.box].attackPerStar)lines.push('<p>'+d.box+'　攻击 +'+b.attack+'　抗压 +'+b.pressure+'　同接 +'+b.live+
     (b.damage?'　驻场增伤 +'+b.damage+'%':'')+(b.assist?'　援助增伤 +'+b.assist+'%':'')+'</p>')
   for(const a of r.people)lines.push('<p>机体 '+(a.index+1)+'　'+Object.entries(a.buffs).map(([k,v])=>escapeHtml(buffText(k,v))).join('　')+'</p>')
-  if(r.parts)lines.push('<p>各项按本次候选最高值折算，未获得的项目计 0。拼点每项取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。特性按激活种类计分。同接减伤和战斗特性的实际效果不计入评分。</p>')
+  if(r.parts)lines.push('<p>基础综合分按本次候选最高值折算。拼点各取上阵机体最高值，攻防取平均。先乘相邻卡加成，再加芯盒固定值。基础分按特性种类计分。智能配队另算实际特性收益，扣除基础分中的特性数量分。</p>')
   lines.push('</details></section>')
   $('report').innerHTML=lines.join('')
   Desk.compare()
@@ -434,7 +430,10 @@ async function run(){
   status(window.solveInBrowser?'正在准备浏览器计算，首次加载需要下载运行库…':'正在搜索合法摆放，求解预算 '+d.seconds+' 秒')
   try{
     const input={...solveInput(),plans:3,dbVersion:data.dbVersion}
-    if(Experiment.enabled())input.experiment=true
+    if(Experiment.enabled()){
+      input.experiment=true
+      input.synergyHints=Experiment.hints()
+    }
     if(data.cardOverrides)input.cardOverrides=data.cardOverrides
     let result
     if(window.solveInBrowser){
@@ -450,6 +449,16 @@ async function run(){
     }
     if(version!==ticket)return
     if(result.error){status(result.error,true);return}
+    if(Experiment.enabled()){
+      progress.stop()
+      const count=Experiment.count()
+      const label=count===1?'手动对手':count+' 种对手场景'
+      status('正在比较'+label+'下的配队表现…')
+      await Experiment.prepare(result,(done,total)=>{
+        if(version===ticket)status('评价'+label+' · 已比较 '+done+' / '+total+' 套摆法')
+      })
+      if(version!==ticket)return
+    }
     r=rememberResult(d.mode,result);Desk.results(r);report()
     const top=$('labAdvice').hidden?$('planPanel'):$('labAdvice')
     if(top.getBoundingClientRect().top<0)top.scrollIntoView({block:'start'})
@@ -498,7 +507,7 @@ function installCatalog(next,persist){
   if(game){
     // 先写入映射后的对局，卡库写入失败时还原对局。两项成功之后才切换页面数据。
     const key=gameKey(next.dbVersion),previous=localStorage.getItem(key)
-    try{localStorage.setItem(key,gameRecord(game,next.dbVersion))}
+    try{storeGame(game,next.dbVersion)}
     catch{throw Error('无法保存对局，请检查浏览器存储空间。原卡库未改变。')}
     try{persist()}catch(e){
       if(previous===null)localStorage.removeItem(key)
@@ -611,12 +620,15 @@ async function init(){
     $('shopChoose').value='';$('choose').value=''
     example=false;form()
   }
+  let rosterChanged=false
   try{
-    const stored=JSON.parse(savedGame(localStorage,data.dbVersion))
+    const raw=savedGame(localStorage,data.dbVersion),stored=JSON.parse(raw)
     if(stored?.d&&Object.keys(stored.d.stock).every(k=>Object.hasOwn(data.variants,k))
          &&Object.keys(stored.d.shop??{}).every(k=>Object.hasOwn(data.variants,k))
          &&stored.d.required.every(k=>data.cards[k]?.trait)){
       d=stored.d
+      rosterChanged=Desk.restoreRoster(d,stored.snapshot)
+      if(rosterChanged)pendingRosterBackup=['xuhuan.roster-backup.'+Date.now(),raw]
       BoardReview.restore(d,stored.snapshot)
       d.grid=restoreGrid(d.box,d.grid)
       d.seconds=restoreBudget(stored,data.sample.seconds)
@@ -628,6 +640,8 @@ async function init(){
   Experiment.init()
   form()
   if(libraryError)status(libraryError,true)
+  else if(rosterChanged)status('已移除未开放的角色，请核对上阵人数并重新确认全队总感知。'+
+    (pendingRosterBackup?'原存档未覆盖，请检查浏览器存储空间。':'原对局已在此浏览器备份。'))
 }
 init().catch(err=>{
   console.error('Initialization failed',err)

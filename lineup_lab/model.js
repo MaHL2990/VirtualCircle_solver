@@ -10,6 +10,8 @@ const TeamLab = (() => {
       if (!s.title || (cfg.allowed && !cfg.allowed.has(key(s)))) continue
       const base = cfg.base[s.id]
       const self = {}, allies = {}, shared = []
+      if(s.id===90009001&&s.style===1&&cfg.stacks[key(s)+'/9002']?.count&&cfg.stacks[key(s)+'/9003']?.count)
+        throw Error('菲柱喵与玉玉喵只能选择一种状态')
       const add = (to,num,n) => {
         if (!attrs.has(num.Type)) throw Error('当前目标没有定义属性 '+num.Type+' 的换算，请改变状态或更新模型')
         to[num.Type]=(to[num.Type]||0)+n*num.Value
@@ -51,6 +53,7 @@ const TeamLab = (() => {
       attack += (a.base.atk+(v[5]||0))*(1+(v[8]||0))*(1+(v[25]||0))
       guard += (a.base.hp+(v[7]||0))/(1-(v[20]||0))
       for(let j=0;j<4;j++) {
+        if(j===0&&a.s.id===90009001&&a.s.style===1)continue // 抗压喵强制闪避归零
         const value=(a.base.four[j]+(v[j+1]||0))*(j===1 ? 1+(v[22]||0) : 1)
         best[j]=Math.max(best[j],value)
       }

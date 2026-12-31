@@ -6,10 +6,17 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+if __package__:
+    from .balance import UNAVAILABLE
+else:
+    from balance import UNAVAILABLE
+
 
 def catalog(db):
     roles = []
     for role, name, body in db.execute("SELECT id,name,body FROM roles ORDER BY id"):
+        if role in UNAVAILABLE:
+            continue
         styles = []
         for style, title, source in db.execute(
             "SELECT style,name,source FROM styles WHERE role=? AND name IS NOT NULL ORDER BY style",

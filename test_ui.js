@@ -13,7 +13,7 @@ const {traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget
 d={mode:'star',stock:{}}
 data={cards,variants:{}}
 ;({traitText,rememberResult,solveInput,cache,showCard,buffText,restoreBudget,restoreGrid,updateCount,boxInfo,senseHint,savedGame,d,data})`,{
-  window:{},fetch:()=>new Promise(()=>{}),cards,document:{getElementById:id=>fields[id]}
+  window:{},fetch:()=>new Promise(()=>{}),cards,CardMechanics:require('./static/card-mechanics.js'),document:{getElementById:id=>fields[id]}
 })
 
 test('聚光灯只允许上阵一台，保留候选，切换芯盒后恢复人数选项',()=>{
@@ -164,6 +164,46 @@ test('第 2 版可沿用唯一的旧存档，保留原记录，优先本版',()=
   s['xuhuan.v2.vcircle.base@2:b']='新局'
   assert.equal(savedGame(s,'vcircle.base@2:b'),'新局')
   assert.equal(s['xuhuan.v2.vcircle.base@1:a'],'旧局')
+})
+
+test('下架角色退出旧局，保留未绑定机体、主手及复核机位的对应关系',()=>{
+  const {restoreRoster}=runInNewContext(readFileSync('static/desk.js','utf8')+'\nDesk',{
+    RoleCatalog:[{id:90003001}],fresh:()=>({will:0})
+  })
+  const manual={name:'自定义'},star={roleId:90003001},removed={roleId:90019001}
+  const game={people:[manual,removed,star],teamSense:1300,strategy:{lead:2}}
+  const board={units:[{index:2},{index:1},{index:0},{index:null}]}
+  assert.ok(restoreRoster(game,board))
+  assert.equal(game.people.length,2)
+  assert.equal(game.people[0],manual)
+  assert.equal(game.people[1],star)
+  assert.equal(game.strategy.lead,1)
+  assert.equal(game.teamSense,undefined)
+  assert.deepEqual(board.units.map(u=>u.index),[1,null,0,null])
+  game.teamSense=900
+  assert.equal(restoreRoster(game,board),false)
+  assert.equal(game.teamSense,900)
+  const last={people:[removed],strategy:{lead:0}}
+  assert.ok(restoreRoster(last))
+  assert.equal(last.strategy.lead,-1)
+  assert.equal(last.people.length,1)
+  assert.equal(last.people[0].will,0)
+})
+
+test('旧阵容备份失败时不覆盖存档，下次保存重试',()=>{
+  const log=[]
+  const storage={setItem(k,v){if(k==='backup')throw Error('quota');log.push([k,v])}}
+  const write=runInNewContext(readFileSync('static/ui.js','utf8')+
+    "\ndata={sample:{seconds:15}};pendingRosterBackup=['backup','原对局'];storeGame",{
+    window:{},fetch:()=>new Promise(()=>{}),BoardReview:{snapshot:()=>null},localStorage:storage
+  })
+  assert.throws(()=>write({},'live'),/quota/)
+  assert.deepEqual(log,[])
+  storage.setItem=(k,v)=>log.push([k,v])
+  write({},'live')
+  write({},'live')
+  assert.deepEqual(log[0],['backup','原对局'])
+  assert.deepEqual(log.map(([k])=>k),['backup','xuhuan.v2.live','xuhuan.v2.live'])
 })
 
 test('逐一复核已记录逻辑的样本，覆盖档间插值、整数截断和独立封顶',()=>{

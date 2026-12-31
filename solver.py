@@ -1,9 +1,9 @@
 """用布尔变量表示位置，整数变量表示星数。用独立结算器核对最终解。"""
 
 import random
-from itertools import combinations, permutations
+from itertools import chain, combinations, permutations, zip_longest
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from card_db import active_library
 from card_cp import PlacementCompiler
 from star_bounds import metric_bounds, upper_stars
@@ -278,33 +278,217 @@ def deputy_attack(d, result):
                if d["people"][a["index"]].get("deputy"))
 
 
-def _experiment_choices(d, choices, results, rank):
-    """优先覆盖上阵名单，再覆盖激活特性、卡组与卡牌受益人。相同效果只留排名靠前的摆法。"""
+EXPERIMENT_LIMIT = 64
+
+
+def _special_sites(d, sizes):
+    """补找不会被机体挡住的特殊格。每个可达格保留一条最短解锁路径，共用的路径只算一次。"""
+    grid, opened = d["grid"], open_cells(d)
+    paths = {p: set() for p in sorted(opened)}
+    queue = deque(paths)
+    while queue:
+        p = queue.popleft()
+        if len(paths[p]) >= d["budget"]:
+            continue
+        for q in N4[p]:
+            if q not in paths and grid[q] in "LS":
+                paths[q] = paths[p] | {q}
+                queue.append(q)
+    blocks = {p: set().union(*(paths[q] for q in block))
+              for p, block in BLOCK.items() if block <= paths.keys()}
+    specials = {p for p in paths if grid[p] in "TS"}
+    rings = {p: set().union(*(N4[q] for q in BLOCK[p])) for p in blocks}
+    for size in sizes:
+        # 先筛机位，再为少数种子规划开格。普通求解已找到的布局另行保留。
+        seeds = []
+        for positions in combinations(blocks, size):
+            used = set().union(*(BLOCK[p] for p in positions))
+            if len(used) != 4 * size:
+                continue
+            extra = set().union(*(blocks[p] for p in positions))
+            if len(extra) > d["budget"]:
+                continue
+            near = set().union(*(rings[p] for p in positions)) - used
+            key = (len((opened & specials) - used) - len(extra),
+                   len(near & specials), len(near & opened))
+            seeds.append((key, positions, used, extra))
+        best = None
+        for _, positions, used, extra in sorted(seeds, reverse=True)[:6]:
+            neighbors = {p: sum(p in rings[q] for q in positions) for p in paths.keys() - used}
+            while len(extra) < d["budget"]:
+                options = [(p not in specials, len(paths[p] - extra), -neighbors[p], p)
+                           for p in neighbors.keys() - opened - extra
+                           if len(paths[p] | extra) <= d["budget"]]
+                if not options:
+                    break
+                extra.update(paths[min(options)[-1]])
+            free = (opened | extra) - used
+            key = (len(free & specials), sum(neighbors[p] for p in free))
+            if best is None or key > best[0]:
+                best = key, positions, extra
+        if best:
+            yield best[1], best[2]
+
+
+def _experiment_trials(d, choices, stock, rank, consider):
+    """保留原三方向，另行试摆技能相关的单卡、双卡和机位。提示只影响尝试顺序。"""
+    deadline = time.perf_counter() + .35
+    variants = active_library.get().variants
+    codes = sorted(stock, key=lambda c: (c in d["stock"], variants[c]["level"], stock[c][1]),
+                   reverse=True)
+    traits = {}
+    for code in codes:
+        if variants[code]["trait"]:
+            traits.setdefault(variants[code]["name"], code)
+    raw = d.get("synergyHints")
+    names = raw[:100] if isinstance(raw, list) else []
+    hints = list(dict.fromkeys(n for n in names if isinstance(n, str) and n in traits))[:12]
+    required = list(dict.fromkeys(d["required"]))
+    targets = [n for n in dict.fromkeys([*hints, *traits]) if n not in required]
+    lead = d.get("strategy", {}).get("lead", -1)
+    count = lineup_count(d)
+    sizes = [count] if count else range(1, min(MAX_LINEUP, len(d["people"])) + 1)
+    teams = {n: [team for team in permutations(range(len(d["people"])), n)
+                 if lead < 0 or lead in team] for n in sizes}
+
+    anchors = {}
+    for row in choices:
+        n = len(row["people"])
+        if n not in anchors or rank(row) > rank(anchors[n]):
+            anchors[n] = row
+    sites = list(_special_sites(d, sizes))
+    for size, anchor in anchors.items():
+        positions = tuple(a["pos"] for a in anchor["people"])
+        cards = {p: c["code"] for p, c in anchor["cards"].items()}
+        for team in teams[size]:
+            consider(dict(zip(team, positions)), cards, anchor["unlock"])
+        if (positions, set(anchor["unlock"])) not in sites:
+            sites.append((positions, set(anchor["unlock"])))
+
+    # 只换机位可能使另一成员违反严格最高，额外试摆相应类型的相邻卡。
+    highest = {person.get("highest") for person in [*d["people"], d.get("strategy", {})]}
+    focus = [[c for c in codes if variants[c]["kind"] == kind for _ in range(stock[c][0])]
+             for kind in TYPES if kind in highest]
+
+    def site_trials(positions, extra):
+        # 每处机位先试提示卡组、关闭非必选特性的对照和严格最高项，再扩展单卡与双卡。
+        size = len(positions)
+        free = (open_cells(d) | extra).difference(*(BLOCK[p] for p in positions))
+        cells = sorted(free, key=lambda p: (-sum(bool(BLOCK[q].intersection(N4[p]))
+                                                for q in positions), p))
+        special = [p for p in cells if d["grid"][p] in "TS"]
+        room = len(special) - len(required)
+        if room < 0:
+            return
+        preferred = [c["code"] for c in anchors.get(size, {}).get("cards", {}).values()]
+        trials = [(targets[:room], preferred), (None, preferred)]
+        trials.extend(([], group) for group in focus if group)
+        rotate = len(trials)
+        if room:
+            trials.extend(([n], preferred) for n in targets)
+        if room >= 2:
+            trials.extend((pair, preferred) for pair in combinations(targets[:8], 2))
+        for i, (trial, first) in enumerate(trials):
+            if time.perf_counter() >= deadline:
+                return
+            order_codes = [traits[n] for n in required + list(trial or [])]
+            reserved = special[:len(order_codes)]
+            skip = special if trial is None else reserved
+            slots = reserved + [p for p in cells if p not in skip]
+            used = Counter(order_codes)
+            for code in first:
+                if len(order_codes) >= len(slots):
+                    break
+                if used[code] < stock[code][0]:
+                    order_codes.append(code)
+                    used[code] += 1
+            remaining = (c for c in codes for _ in range(stock[c][0] - used[c]))
+            pool = chain(order_codes, remaining)
+            cards = dict(zip(slots, affordable_order(d, pool) if d.get("shop") else pool))
+            group = teams[size]
+            yield positions, sorted(extra), cards, group if i < rotate else [group[i % len(group)]]
+
+    # 同轮先在各人数的机位上试同类模板。避免单人名单的全部单、双卡试算耗尽预算。
+    for batch in zip_longest(*(site_trials(*site) for site in sites)):
+        for item in batch:
+            if item is None:
+                continue
+            positions, extra, cards, group = item
+            for team in group:
+                if time.perf_counter() >= deadline:
+                    return hints
+                consider(dict(zip(team, positions)), cards, extra)
+    return hints
+
+
+def _experiment_choices(d, choices, results, rank, hints):
+    """分配名单、协同卡组、相邻卡受益人的名额，避免面板排序提前淘汰协同方案。"""
     def lineup(t):
         return frozenset(a["index"] for a in t["people"])
 
     def assignment(t):
-        return lineup(t), tuple(sorted(
+        # 区域骑士可由机体直接覆盖特殊格而额外获得增伤，即使相邻卡相同也需区分。
+        buffs = tuple(sorted((a["index"], tuple(sorted(a["buffs"].items()))) for a in t["people"]))
+        return buffs, tuple(sorted(
             (c["code"], c["star"], c["lost"], c["active"], tuple(sorted(c["near"]))) for c in t["cards"].values()
         ))
 
     ranked = sorted(choices, key=rank, reverse=True)
+    priority = {name: len(hints) - i for i, name in enumerate(hints)}
+    synergy = sorted(ranked, key=lambda t: sum(priority.get(n, 0) for n in set(t["traits"])),
+                     reverse=True) if hints else ranked
     extra = []
-    for profile in (lineup, lambda t: frozenset(t["traits"]),
-                    lambda t: tuple(sorted(c["code"] for c in t["cards"].values())), assignment):
-        covered = {profile(t) for t in [*results, *extra]}
-        for t in ranked:
+    seen = {assignment(t) for t in results}
+
+    def add(t):
+        if len(extra) == EXPERIMENT_LIMIT:
+            return
+        key = assignment(t)
+        if key in seen:
+            return
+        seen.add(key)
+        row = dict(t, optimal=False, fallback=False, bound=None, method="alternative",
+                   directions=["experiment"], attackTarget=offense(d, t) / 1000,
+                   deputyAttack=deputy_attack(d, t) / 1000)
+        row.pop("provenMetrics", None)
+        extra.append(row)
+
+    def cover(pool, profile, limit=EXPERIMENT_LIMIT):
+        covered = set()
+        for t in pool:
+            if len(extra) >= limit:
+                break
             key = profile(t)
-            if key in covered:
-                continue
-            covered.add(key)
-            row = dict(t, optimal=False, fallback=False, bound=None, method="alternative",
-                       directions=["experiment"], attackTarget=offense(d, t) / 1000,
-                       deputyAttack=deputy_attack(d, t) / 1000)
-            row.pop("provenMetrics", None)
-            extra.append(row)
-            if len(extra) == 24:
-                return extra
+            if key not in covered:
+                covered.add(key)
+                add(t)
+
+    cover(ranked, lineup)
+    if hints:
+        cover(synergy, lineup)
+        missing = set(hints)
+        for t in synergy:
+            if missing.intersection(t["traits"]):
+                add(t)
+                missing.difference_update(t["traits"])
+                if not missing:
+                    break
+    # 保留负协同的对照方案，随后给最多四名成员各留六个属性方向的名额。
+    add(min(ranked, key=lambda t: t["metrics"]["traits"]))
+    cover(synergy, lambda t: frozenset(t["traits"]), 40)
+    # 每位成员的攻击、抗压、四种拼点都有机会单独发挥作用，尤其在更换风格与主手时。
+    for i in range(len(d["people"])):
+        rows = [((*a["values"], a["attack"], a["pressure"]), t)
+                for t in ranked for a in t["people"] if a["index"] == i]
+        if rows:
+            for j in range(6):
+                add(max(rows, key=lambda x: x[0][j])[1])
+    cover(ranked, lambda t: frozenset(t["traits"]))
+    cover(ranked, lambda t: tuple(sorted(c["code"] for c in t["cards"].values())))
+    for t in ranked:
+        if len(extra) >= EXPERIMENT_LIMIT:
+            break
+        add(t)
     return extra
 
 
@@ -315,6 +499,8 @@ def with_plans(d, primary, candidates):
         return primary
     start = time.perf_counter()
     mode, floors = d["mode"], score_floors(d)
+    experiment = count == 3 and d.get("experiment") is True
+    limits = primary["reference"].copy() if experiment and mode == "mix" else None
     choices = [primary]
 
     def layout(a):
@@ -334,8 +520,12 @@ def with_plans(d, primary, candidates):
         try:
             t = trim(d, score(d, units, cards, extra))
             if mode == "mix":
-                # 统一采用最终基准，包含对各分项最低分的重新校验。
-                if any(v > primary["reference"][k] for k, v in t["metrics"].items()):
+                if limits is not None:
+                    # 限时求得的分母不是硬上限。先记下所有合法盘的峰值，再按初始分母临时排序。
+                    # 分母只增不减，现已不满足最低分的盘在最终复核时也不会达标。
+                    for k, v in t["metrics"].items():
+                        limits[k] = max(limits[k], v)
+                elif any(v > primary["reference"][k] for k, v in t["metrics"].items()):
                     return
                 finish_mix(t, primary["reference"], floors)
         except ValueError:
@@ -385,7 +575,27 @@ def with_plans(d, primary, candidates):
                 break
             consider(units, trial, extra)
 
-    winner = max(choices, key=rank)
+    # 保留原来的三个方向。仅在智能配队刷新综合分基准时，按新分母重新选出三个方向。
+    standard = choices.copy() if experiment else choices
+    if experiment:
+        hints = _experiment_trials(d, choices, stock, rank, consider)
+        if limits is not None and limits != primary["reference"]:
+            primary["optimal"] = False
+            primary["bound"] = None
+            if "provenMetrics" in primary:
+                primary["provenMetrics"] = [k for k in primary["provenMetrics"]
+                                            if limits[k] == primary["reference"][k]]
+            eligible = []
+            for t in choices:
+                try:
+                    finish_mix(t, limits, floors)
+                except ValueError:
+                    continue
+                eligible.append(t)
+            check(eligible, "更新综合评分基准后，已找到的摆法均未达到各项最低分，请降低要求或延长搜索时间")
+            standard = choices = eligible
+
+    winner = max(standard, key=rank)
     if winner is not primary:
         # 只有原目标达到同样的值，才可以沿用该目标的最优性证明。
         for key in ("timing", "method", "provenMetrics", "bound", "fallback"):
@@ -395,7 +605,7 @@ def with_plans(d, primary, candidates):
 
     results = []
     for direction, objective in objectives:
-        t = max(choices, key=objective)
+        t = max(standard, key=objective)
         # 同一方向没有收益时合并标签，不靠降低其他指标补足三套。
         if direction == "output" and attack_rank(t)[:2] == attack_rank(winner)[:2]:
             t = winner
@@ -410,20 +620,8 @@ def with_plans(d, primary, candidates):
         t["attackTarget"] = offense(d, t) / 1000
         t["deputyAttack"] = deputy_attack(d, t) / 1000
     extra_plans = []
-    if count == 3 and d.get("experiment") is True:
-        # 三方向确定后才补充实验候选，沿用对应人数的高分摆法，最多 4+12+24 次换人复核。
-        anchors = {}
-        for t in choices:
-            size = len(t["people"])
-            if size not in anchors or rank(t) > rank(anchors[size]):
-                anchors[size] = t
-        lead = d.get("strategy", {}).get("lead", -1)
-        for size, anchor in anchors.items():
-            units, cards, extra = layout(anchor)
-            for team in permutations(range(len(d["people"])), size):
-                if lead < 0 or lead in team:
-                    consider(dict(zip(team, units.values())), cards, extra)
-        extra_plans = _experiment_choices(d, choices, results, rank)
+    if experiment:
+        extra_plans = _experiment_choices(d, choices, results, rank, hints)
         winner["experimentChoices"] = extra_plans
     elapsed = round(primary["elapsed"] + time.perf_counter() - start, 2)
     for t in [*results, *extra_plans]:

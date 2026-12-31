@@ -1,7 +1,7 @@
 // 编辑器只保存相对原始卡库的改动。表单和函数选择器共同编辑同一份卡牌草稿。
 const CardEditor=(()=>{
   let data,base,install,storageKey,storedText=null,backup,active,selected,draft,picture,art
-  let dirty=false,busy=false,recovery=false,filter=0,tab=0
+  let dirty=false,busy=false,recovery=false,filter=0,tab=0,traitLogic=0
   const el=(tag,cls,text)=>{
     const n=document.createElement(tag)
     if(cls)n.className=cls
@@ -106,6 +106,8 @@ const CardEditor=(()=>{
     const card=structuredClone(draft)
     card.name=card.name.trim()
     if(!card.name)throw Error('请先填写卡名。')
+    if(card.trait&&Object.values(card.trait.params).flat().some(v=>!Number.isFinite(v)))
+      throw Error('特性中有空白或无效的数值，请补全后再保存。')
     if(Object.values(data.cards).some(c=>c.id!==selected&&c.name===card.name))
       throw Error('已有同名卡牌，请换一个卡名。')
     const cards={...backup.cards},images={...backup.images}
@@ -428,6 +430,85 @@ const CardEditor=(()=>{
     actions.append(more,less)
     panel.append(wrap,actions)
   }
+  const clampLogic=n=>Math.max(0,Math.min(3000,Math.trunc(n)||0))
+  const tidy=n=>Number(n.toPrecision(15))
+  // 图表和数字框共用所选节点。预览可取任意逻辑，修改只写入 50 的整数倍。
+  function curveEditor(box,t,key,info,onChange,onSelect){
+    const {name,unit,scale}=info
+    const series=Array.isArray(t.params[key])
+    const rawAt=i=>series?t.params[key][Math.min(i,t.params[key].length-1)]:t.params[key]
+    const scaled=v=>Number.isFinite(v)?tidy(v*scale):''
+    const controls=el('div','ceCurveControls')
+    const amount=input(name+'数值','',v=>{
+      const next=v===''?null:tidy(Number(v)/scale)
+      if(series){
+        const i=Number(nodes.value),values=t.params[key]
+        while(values.length<=i)values.push(values.at(-1))
+        values[i]=next
+      }else t.params[key]=next
+      onChange(false,series?50*Number(nodes.value):null)
+    },{type:'number',step:'any',className:'ceAmount'})
+    const nodes=el('select')
+    nodes.setAttribute('aria-label','编辑逻辑节点')
+    if(series){
+      for(let i=0;i<=60;i++)nodes.add(new Option(String(50*i),i))
+      nodes.onchange=()=>onSelect(50*Number(nodes.value))
+      controls.append(labeled('逻辑节点',nodes))
+    }
+    const label=(series?'节点数值':'固定数值')+(unit?'（'+unit+'）':'')
+    controls.append(labeled(label,amount))
+    const mode=button(series?'改为固定值':'设为成长曲线',()=>{
+      if(series&&!confirm('将整条曲线替换为当前节点的数值？保存前可放弃这次修改。'))return
+      t.params[key]=series?rawAt(Number(nodes.value)):[t.params[key]]
+      onChange(true)
+      changed()
+    },'ceLink')
+    controls.append(mode)
+    box.append(controls)
+    const chart=el('div','ceChart'),graph=el('div','ceGraph')
+    const min=el('span','ceMin'),max=el('span','ceMax'),cursor=el('i','ceCursor')
+    const hint=el('small')
+    const range=el('input')
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+    const path=document.createElementNS(svg.namespaceURI,'polyline')
+    if(series){
+      svg.setAttribute('viewBox','0 0 600 100')
+      svg.setAttribute('preserveAspectRatio','none')
+      svg.setAttribute('aria-hidden','true')
+      path.setAttribute('vector-effect','non-scaling-stroke')
+      svg.append(path)
+      Object.assign(range,{type:'range',min:0,max:3000,step:50})
+      range.setAttribute('aria-label','选择成长曲线节点')
+      range.oninput=()=>onSelect(Number(range.value))
+      const ticks=el('div','ceTicks')
+      for(const n of [0,1000,2000,3000])ticks.append(el('span','',n))
+      graph.append(svg,cursor,range)
+      chart.append(min,max,graph,ticks)
+      box.append(chart,hint)
+    }
+    return ()=>{
+      const i=Math.round(traitLogic/50)
+      nodes.value=i
+      if(document.activeElement!==amount)amount.value=scaled(rawAt(i))
+      mode.disabled=!Number.isFinite(rawAt(i))
+      if(!series)return
+      const last=(t.params[key].length-1)*50
+      hint.textContent=(traitLogic%50?'当前预览为插值，编辑时切换到最近的 '+(i*50)+' 节点。':'拖动曲线选择节点，每 50 点逻辑一个节点，中间值按比例计算。')+
+        (last<3000?'逻辑超过 '+last+' 后沿用末值。':'')
+      const values=Array.from({length:61},(_,j)=>scaled(rawAt(j)))
+      const valid=!values.includes('')
+      chart.style.visibility=valid?'':'hidden'
+      if(!valid)return
+      const lo=Math.min(...values),hi=Math.max(...values)
+      const y=v=>hi===lo?50:(hi-v)/(hi-lo)*100
+      min.textContent=lo+unit
+      max.textContent=hi===lo?'':hi+unit
+      path.setAttribute('points',values.map((v,j)=>10*j+','+y(v)).join(' '))
+      cursor.style.left=i/60*100+'%'
+      cursor.style.top=y(values[i])+'%'
+      range.value=i*50
+    }
+  }
   function trait(panel){
     const enabled=el('input')
     enabled.type='checkbox'
@@ -439,25 +520,132 @@ const CardEditor=(()=>{
     }
     const title=el('label','ceCheck')
     title.append(enabled,' 放到特殊格上激活特性')
-    panel.append(title,el('p','','激活的特性种类参与综合评分。战斗描述只用于预览，不模拟战斗。'))
+    const head=el('div','ceTraitHead')
+    head.append(title,el('small','','无需相邻机体'))
+    panel.append(head)
     const t=draft.trait
-    if(!t)return
+    if(!t){
+      panel.append(el('p','','这张卡没有特殊格效果。勾选后可添加特性。'))
+      return
+    }
+    const mechanics=typeof CardMechanics==='undefined'?null:CardMechanics
+    const logic=el('input')
+    Object.assign(logic,{type:'number',min:0,max:3000,step:1,value:traitLogic,id:'ceLogic'})
+    logic.oninput=()=>{traitLogic=clampLogic(Number(logic.value));preview()}
+    logic.onchange=()=>logic.value=traitLogic
+    const logicBox=labeled('预览芯盒逻辑',logic)
+    logicBox.title='上阵机体的逻辑之和，预览范围 0～3000。修改预览不影响配队。'
+    head.append(logicBox)
+    const summary=el('div','ceTraitSummary')
+    summary.setAttribute('aria-live','polite')
+    const tune=el('div','ceTune')
+    panel.append(summary,tune)
+    const raw=new Map()
+    let spec,draw,selectedKey
+    function preview(){
+      const valid=Object.values(t.params).flat().every(Number.isFinite)
+      const p=valid&&mechanics?.preview(draft,traitLogic)
+      summary.replaceChildren()
+      if(!p){
+        summary.append(el('small','',!valid?'请补全特性数值。':mechanics?'请在下方核对特性模板和参数。':'特性预览未载入，请刷新后重试。'))
+      }else{
+        const top=el('div','ceTraitTitle')
+        top.append(el('b','',p.effect||'请填写效果说明'))
+        if(spec)top.append(el('small','',spec.trigger+' · '+spec.target))
+        summary.append(top)
+        const start=mechanics.preview(draft,0),end=mechanics.preview(draft,3000)
+        for(const phase of ['normal','win']){
+          const win=phase==='win'
+          const block=el('div',win?'ceWin':'ceNormal')
+          const condition=win?spec?.winTrigger||base.kinds[draft.kind]+'策略胜出后':'常态效果'
+          const values=el('div','ceTraitValues')
+          values.append(el('strong','',p[phase]||'待填写'))
+          if(start&&end&&start[phase]!==end[phase]&&Math.max(start[phase].length,end[phase].length)<=9){
+            const growth=el('small','','成长 '+start[phase]+' → '+end[phase])
+            growth.title='对比芯盒逻辑 0 和 3000 的效果'
+            values.append(growth)
+          }
+          block.append(el('span','',condition),values)
+          summary.append(block)
+        }
+        if(spec?.limit)summary.append(el('small','',spec.limit))
+        if(!spec)summary.append(el('small','','自定义说明仅供预览，协同评价不会推测它的战斗效果。'))
+      }
+      draw?.()
+    }
+    function chooseParam(){
+      spec=mechanics?.describe(draft)
+      draw=null
+      tune.replaceChildren()
+      const text=[t.normal,t.win,t.effect].join(' ')
+      const order=key=>text.includes('{'+key+'|')?text.indexOf('{'+key+'|'):Infinity
+      const keys=Object.keys(t.params).sort((a,b)=>order(a)-order(b))
+      tune.hidden=!keys.length
+      if(!keys.length){preview();return}
+      // 自定义模板也可使用数值编辑，原始变量名仅出现在高级编辑中。
+      const infos=keys.map((key,i)=>{
+        if(spec?.params[key])return spec.params[key]
+        const mark='{'+key+'|'
+        const phases=['normal','win','effect'].filter(k=>t[k].includes(mark))
+        const fmt=phases.length?t[phases[0]].split(mark)[1].split('}')[0]:''
+        return {name:'参数 '+(i+1),unit:['pct','percent1'].includes(fmt)?'%':'',
+          scale:['percent1','points'].includes(fmt)?100:1,phase:phases.length===1?phases[0]:'both'}
+      })
+      const picker=el('select')
+      picker.setAttribute('aria-label','选择特性参数')
+      infos.forEach(({name,phase},i)=>{
+        const group=phase==='normal'?'常态':phase==='win'?'胜出':'共用'
+        picker.add(new Option(group+' · '+name,keys[i]))
+      })
+      const box=el('div','ceCurveBox')
+      function edit(){
+        selectedKey=picker.value
+        const info=infos[picker.selectedIndex]
+        box.replaceChildren()
+        draw=curveEditor(box,t,selectedKey,info,(reset,node)=>{
+          raw.get(selectedKey).value=[t.params[selectedKey]].flat().join(', ')
+          if(node!=null)logic.value=traitLogic=node
+          if(reset)edit()
+          else preview()
+        },n=>{logic.value=traitLogic=n;preview()})
+        preview()
+      }
+      if(keys.includes(selectedKey))picker.value=selectedKey
+      picker.onchange=edit
+      const menu=el('div','ceTuneMenu')
+      menu.append(el('b','','编辑特性数值'),picker)
+      tune.append(menu,box)
+      edit()
+    }
+    const extra=el('details','ceRaw')
+    const advanced=!!Object.keys(t.params).length
+    extra.append(el('summary','',advanced?'高级编辑 · 描述模板与原始参数':'编辑特性说明'))
+    extra.open=!advanced
     const fields=el('div','ceMeta')
     for(const [k,name,hint] of [['effect','效果说明','例如 开场降低对手格挡'],['normal','常态效果','例如 降低 5%'],['win','胜出效果','例如 降低 10%']]){
-      fields.append(labeled(name,input(name,t[k],v=>t[k]=v,{placeholder:hint})))
+      fields.append(labeled(name,input(name,t[k],v=>{t[k]=v;chooseParam()},{placeholder:hint})))
     }
-    panel.append(fields)
-    const extra=el('details')
-    extra.append(el('summary','','进阶 · 数值参数与成长曲线'),
-      el('p','','以 {rate|percent1} 引用参数 rate。填一个数表示固定值，逗号分隔多个数表示从逻辑 0 开始、每 50 点采样。'))
+    extra.append(fields)
+    const params=advanced?extra:el('details')
+    if(!advanced){
+      params.append(el('summary','','高级编辑 · 自定义参数'))
+      extra.append(params)
+    }
+    params.append(el('p','','用 {rate|percent1} 引用参数 rate，原始值 0.03 显示为 3%。单个数是固定值，多个数用逗号分隔，从逻辑 0 起每 50 点一个数。'))
+    function rebuild(){
+      rerender()
+      panel.querySelector('.ceRaw').open=true
+    }
     for(const key of Object.keys(t.params)){
       const field=input(key,[t.params[key]].flat().join(', '),v=>{
         const values=v.split(/[,，]/).map(s=>s.trim()?Number(s):null)
         t.params[key]=values.length===1?values[0]:values
+        chooseParam()
       })
+      raw.set(key,field)
       const row=el('div','ceParam')
-      row.append(labeled(key,field),button('移除',()=>{delete t.params[key];rerender()},'ceLink ceDanger'))
-      extra.append(row)
+      row.append(labeled(key,field),button('移除',()=>{delete t.params[key];rebuild()},'ceLink ceDanger'))
+      params.append(row)
     }
     const row=el('div','ceParam')
     const name=input('新参数名','',()=>{},{placeholder:'参数名，如 rate'})
@@ -466,11 +654,11 @@ const CardEditor=(()=>{
       const key=name.value.trim()
       if(!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key)||key in t.params){message('请填未使用的英文参数名。','ceError');return}
       t.params[key]=0
-      rerender()
+      rebuild()
     }))
-    extra.append(row)
-    extra.open=!!Object.keys(t.params).length
+    params.append(row)
     panel.append(extra)
+    chooseParam()
   }
   function variables(panel){
     const meta=el('div','ceMeta')
@@ -540,6 +728,8 @@ const CardEditor=(()=>{
     const dialog=$('cardEditor')
     $('editCards').onclick=()=>{
       dialog.showModal()
+      const lineupLogic=Number($('logic').textContent)
+      traitLogic=clampLogic(Number.isFinite(lineupLogic)?lineupLogic:Number($('previewLogic').value))
       filter=0
       $('ceSearch').value=''
       load(data.cards[$('choose').value]?.id||data.cards[$('shopChoose').value]?.id||

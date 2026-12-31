@@ -16,10 +16,29 @@ const Desk=(()=>{
     if(a.roleId!==role.id){
       a.name=role.name
       a.highest=''
+      delete a.lockStyle
     }
     a.roleId=role.id
     a.styleId=style.id
     a.focus=[...style.focus]
+  }
+  // 旧对局中已下架的角色不能作为无名机体参与求解。保留手动录入、尚未绑定角色的机体。
+  function restoreRoster(game,snapshot){
+    const indexes=new Map(),people=[]
+    for(const [i,p] of game.people.entries()){
+      if(p.roleId&&!roleOf(p.roleId))continue
+      indexes.set(i,people.length)
+      people.push(p)
+    }
+    if(people.length===game.people.length)return false
+    game.people=people.length?people:[fresh()]
+    if(game.strategy)game.strategy.lead=indexes.get(game.strategy.lead)??-1
+    if(Array.isArray(snapshot?.units)){
+      for(const u of snapshot.units)u.index=indexes.get(u.index)??null
+    }
+    // 包含替补的手填总值属于原阵容，不能直接沿用。人数由 updateCount 按芯盒规则重算。
+    delete game.teamSense
+    return true
   }
   function sample(game){
     game.mode='team'
@@ -144,7 +163,7 @@ const Desk=(()=>{
     const summary=document.createElement('p')
     summary.textContent=[s.passive&&'初始被动 '+s.passive,s.skill&&'核心招式 '+s.skill].filter(Boolean).join(' · ')
     const next=document.createElement('p')
-    next.textContent=Experiment.source()+' · 意志节点参考 · 技能效果未计入评分'
+    next.textContent=Experiment.source()+' · '+(Experiment.enabled()?'按意志和风格试算可用技能':'开启智能配队可比较技能收益')
     const stages=document.createElement('div')
     for(const [will,name] of Experiment.unlocks(a,s)){
       const tag=document.createElement('span')
@@ -188,10 +207,17 @@ const Desk=(()=>{
   }
   function sync(){
     const team=d.mode==='team',policy=d.strategy
+    const smart=Experiment.enabled()
+    $('smartEnabled').checked=smart
+    $('smartOptions').textContent=smart?Experiment.opponentLabel()+' →':'对手与试算设置 →'
+    $('lockStyleRow').hidden=!smart||!styleOf(current())
+    $('lockStyle').checked=!!current().lockStyle
     for(const id of ['personal','teamPolicy'])$(id).hidden=!team
     $('scopeTitle').textContent=team?'全队优先属性':'全队最高项口径'
     $('weightGroup').hidden=!team&&!(policy.highest&&policy.scope==='average')
-    $('dutyHint').textContent=(policy.lead<0?'未指定主手，输出看队均攻击。':'主手必上阵，输出看主手攻击。')+
+    $('dutyHint').textContent=smart?(policy.lead>=0?'主手必上阵。':Experiment.noLead()?'主手保持留空。':'按方案推荐主手。')+
+      '副手可留空，已指定副手不改派为主手。':
+      (policy.lead<0?'未指定主手，输出看队均攻击。':'主手必上阵，输出看主手攻击。')+
       (d.people.some(p=>p.deputy)?'同攻时优先上阵副手的攻击合计。':'副手可不选。')
     $('unitTabs').replaceChildren()
     const fixed=data.boxes[d.box].fixedCount
@@ -212,7 +238,8 @@ const Desk=(()=>{
     $('personalPct').textContent='个人加权 '+(100-policy.share)+'%'
     $('groupPct').textContent='全队偏好 '+policy.share+'%'
     $('share').style.setProperty('--share',policy.share+'%')
-    $('explain').textContent=team?'优先属性可多选，按双倍计入均值。全队最高项按'+(policy.scope==='average'?'上阵成员加权均值':'各项峰值')+'比较。技能效果与站位仅供参考。':desc[d.mode]
+    $('explain').textContent=(team?'优先属性可多选，按双倍计入均值。全队最高项按'+(policy.scope==='average'?'上阵成员加权均值':'各项峰值')+'比较。':desc[d.mode]||'')+
+      (smart?'智能配队将当前目标纳入均衡评分，同时比较技能和特性。':'')
     $('enableTeam').hidden=team
   }
   function supply(market){
@@ -232,6 +259,7 @@ const Desk=(()=>{
     $('roleSearch').oninput=filterRoles
     $('closeRole').onclick=()=>$('rolePicker').close()
     $('chooseRole').onclick=()=>pick(active)
+    $('lockStyle').onchange=()=>{current().lockStyle=$('lockStyle').checked;changed()}
     $('addUnit').onclick=()=>{
       const blank=d.people.findIndex(a=>!a.roleId&&!a.name)
       pick(blank<0?d.people.length:blank)
@@ -306,6 +334,7 @@ const Desk=(()=>{
     team:'全队综合',mix:'综合评分',star:'芯盒总星',sum:'四项合计',top3:'最高三项',min:'最弱项'
   }
   function directionName(kind){
+    if(plans[0]?.rank)return LineupRank.titles[kind]
     if(kind==='experiment')return '实验建议'
     if(kind==='overall')return planLabel[d.mode]
     if(kind==='output')return d.strategy.lead<0?'全队输出':'主手输出'
@@ -315,16 +344,17 @@ const Desk=(()=>{
     if(!plans.length)return
     const list=document.createElement('div'),head=document.createElement('div')
     list.className='comparison'
-    const headers=['方向',d.mode==='team'?'偏好分':planLabel[d.mode],
+    const smart=!!plans[0].rank
+    const headers=smart?['推荐方向','均衡分','输出分','生存分']:['方向',d.mode==='team'?'偏好分':planLabel[d.mode],
       d.strategy.lead<0?'队均攻击':'主手攻击','平均抗压']
-    const deputies=d.people.some(a=>a.deputy)
+    const deputies=!smart&&d.people.some(a=>a.deputy)
     if(deputies){headers.push('副手攻击');list.classList.add('withDeputy')}
     for(const t of headers){
       const text=document.createElement('span')
       text.textContent=t;head.append(text)
     }
     list.append(head)
-    const rows=plans.map(p=>[p.values[d.mode],p.attackTarget??p.metrics.attack/1000,p.metrics.pressure/1000,
+    const rows=plans.map(p=>smart?LineupRank.axes.map(k=>p.rank.scores[k]):[p.values[d.mode],p.attackTarget??p.metrics.attack/1000,p.metrics.pressure/1000,
       ...(deputies?[p.deputyAttack??0]:[])])
     plans.forEach((plan,i)=>{
       const line=document.createElement('button'),title=document.createElement('span')
@@ -336,7 +366,7 @@ const Desk=(()=>{
       line.onclick=()=>$('plans').children[i].click()
       rows[i].forEach((value,j)=>{
         const text=document.createElement('span')
-        text.textContent=j===0?format(value):panelValue(value)
+        text.textContent=smart?value.toFixed(2):j===0?format(value):panelValue(value)
         if(rows.length>1&&value===Math.max(...rows.map(row=>row[j]))&&rows.some(row=>row[j]<value))
           text.className='bestMetric'
         line.append(text)
@@ -345,7 +375,7 @@ const Desk=(()=>{
     })
     const note=document.createElement('p')
     note.className='metricNote'
-    note.textContent='输出看攻击，生存看队均抗压。'+
+    note.textContent=smart?(plans[0].rank.cases.length>1?'21 种场景综合评分':'指定对手单场评分')+'，按列比较同一方向。评分不代表实战伤害或胜率。':'输出看攻击，生存看队均抗压。'+
       (deputies?'攻击相同时优先副手攻击合计更高的候选。':'')+'未模拟实战技能。'
     const details=document.createElement('details')
     details.className='statBreakdown'
@@ -375,7 +405,9 @@ const Desk=(()=>{
       button.innerHTML='<span></span><strong></strong><small></small>'
       button.querySelector('span').textContent=directionName(kind)
       button.querySelector('strong').textContent=plan.total+' ★'
-      const metric=kind==='output'?'攻击 '+panelValue(plan.attackTarget):
+      const metric=plan.rank?(kind==='experiment'?'外部权重':plan.rank.scores[kind].toFixed(2)+' 分')+
+        (plan.rank.lead<0?' · 无主手':' · '+label(d.people[plan.rank.lead],plan.rank.lead)):
+        kind==='output'?'攻击 '+panelValue(plan.attackTarget):
         kind==='survival'?'平均抗压 '+panelValue(plan.metrics.pressure/1000):
         d.mode==='star'?'解锁 '+plan.unlock.length+' 格':
         (d.mode==='team'?'偏好分 ':'目标值 ')+format(plan.values[d.mode])
@@ -388,5 +420,5 @@ const Desk=(()=>{
       $('plans').append(button)
     })
   }
-  return {init,render,sync,results,stats,compare,format,dutyName,defaults,sample,scanPicker,importStats,supply,get active(){return active}}
+  return {init,render,sync,results,stats,compare,format,dutyName,defaults,sample,restoreRoster,scanPicker,importStats,supply,get active(){return active}}
 })()

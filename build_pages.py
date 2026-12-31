@@ -41,8 +41,20 @@ def build():
                  "rule-picker.js", "rule-picker.css", "scan.js", "import.js", "pages.js", "worker.js",
                  "board-review.js", "board-review.css", "import-review.css",
                  "desk.css", "roster.js", "desk.js", "experiment.css", "experiment.js",
-                 "role-files.js", "role-values.js", "lineup-policy.js"):
+                 "role-files.js", "role-values.js", "lineup-policy.js", "card-mechanics.js",
+                 "skill-mechanics.js", "synergy.js", "synergy-view.js", "synergy.css",
+                 "skill-effects.js", "trait-effects.js", "opponent-scenarios.js", "opponent-clues.js",
+                 "lineup-rank.js", "lineup-rank-worker.js",
+                 "battle-input.js", "battle-view.js", "battle-view.css", "battle-client.js", "battle-worker.js",
+                 "trio-links.js", "trio-boxes.js", "trio-search.js", "trio-worker.js", "trio-view.js", "trio-view.css"):
         shutil.copyfile(Path("static") / name, site / "static" / name)
+    # 只发布试算模块。核查脚本、测试、角色数据库和本机提取物均不进入静态站。
+    modules = ("fp", "roll", "damage", "action", "against", "scenes", "config", "match", "sim", "calibrate")
+    battle = site / "lineup_lab"
+    battle.mkdir(exist_ok=True)
+    for module in modules:
+        name = f"battle_{module}.py"
+        shutil.copyfile(Path("lineup_lab") / name, battle / name)
     shutil.copyfile("static/isolation.js", site / "isolation.js")
     data = dict(dbVersion=DB_VERSION, library=DATABASE, prices=PRICES, sellPrice=SELL_PRICE,
                 boxes=BOXES, cards=CARDS, variants=VARIANTS, weights=WEIGHTS, sample=SAMPLE)

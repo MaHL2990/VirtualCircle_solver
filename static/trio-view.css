@@ -1,0 +1,114 @@
+/* 组队搜索独立于工作台和协同页的单阵容试算。 */
+#labBody #trioPromo{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 20px;
+  color:#fff;background:linear-gradient(110deg,#20274d,#47338e);border:0
+}
+#trioPromo h2,#trioLab .labBar h2,#trioSummary h2{margin:0}
+#labBody #trioPromo p{margin:3px 0 0;color:#e2dffc}
+#labBody #openTrios{display:flex;align-items:center;justify-content:center;gap:16px;background:#dcfb9a;border-color:#dcfb9a;color:#273b24;font-size:14px}
+#labBody #openTrios:hover{background:#efffca}
+#openTrios span{font-size:17px}
+#trioLab section,#trioLab div{min-width:0;overflow-wrap:anywhere}
+#trioLab h2{justify-content:flex-start;gap:8px;flex-wrap:wrap;font-size:17px}
+#trioLab section:not(.labBar)>h2:before,#trioSummary h2:before{content:"";width:4px;height:16px;background:#866cf5;border-radius:4px}
+#trioLab h2 button{margin-left:auto;color:#5736bf}
+#trioLab #trioSource{margin-top:3px}
+.trioLayout{display:grid;grid-template-columns:minmax(345px,32%) minmax(0,1fr);gap:var(--gap);align-items:start}
+#trioLab .trioHeading,#trioLab .trioCheck,.trioPath,.trioTags,.trioActions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#trioLab .trioHeading{justify-content:space-between}
+#trioLab .trioHeading h3{margin:0}
+#trioSetup .trioHeading{margin:16px 0 8px}
+#trioLab #trioReset{font-size:12px;color:#6445c6;background:none;border:0;padding:4px}
+#trioSetup select,#trioSetup input[type=number]{padding:5px;height:35px;font-size:13px;background:var(--surface)}
+#trioSetup select:disabled,#trioSetup input:disabled{background:#eef0f6;color:#656d80}
+#trioSetup .trioCheck{font-size:13px;color:#484e72;cursor:pointer;margin-top:14px}
+#trioSetup .trioCheck input{width:15px;height:15px;margin:0}
+.trioLock{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:6px;align-items:center}
+.trioLock+.trioLock{margin-top:8px}
+#trioLab .trioLock select{margin:0}
+#trioLab .trioLock .trioCheck{gap:4px;margin:0}
+#trioLab .trioLock .trioCheck:has(input:disabled){color:#8188a1}
+#trioLab summary{font-weight:600}
+#trioLab #trioInputs{border-top:1px solid var(--border);margin-top:16px;padding-top:12px}
+#trioAssumptions,.trioLine,.trioMetrics,#trioRank{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.trioActions{margin-top:14px}
+#trioLab #trioRun{font-size:15px;flex:1;padding-block:9px}
+#trioProgress{width:100%;accent-color:var(--purple);margin:12px 0 0}
+#trioLab #trioStatus.trioError{color:#ac3a19}
+#trioSummary #trioCommon:not(:empty){color:#116859;background:#eef9f6;border-radius:8px;padding:7px 10px}
+#trioCommon:empty{display:none}
+#trioSummary{scroll-margin:14px}
+#trioLab #trioMode{width:auto;padding:4px;font-size:13px;color:#5131ab}
+#trioLab .trioMechanism{display:block;color:#08746a;font-size:12px}
+#trioCount,.trioTitle small,#trioDetail small,.trioMember span,.trioMetrics span{color:var(--muted);font-size:12px}
+#trioRank:empty{margin:0}
+#trioRank button{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:left;padding:11px;gap:10px;
+ white-space:normal;color:#444f6c;border-radius:12px;line-height:1.6
+}
+#trioRank button>span{color:#828ba5;font-size:14px}
+#trioRank button[aria-pressed=true]{background:#f0edff;border-color:#967ef5;color:#4832aa}
+#trioRank [aria-pressed=true]>span{color:#6440cf}
+#trioRank button>b{text-align:right;font-size:14px}
+.trioTitle small{display:block;font-weight:400}
+.trioLine,.trioMetrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.trioMember{background:#f4f6fb;border-radius:12px;border:1px solid var(--border);padding:12px 14px}
+.trioMember strong,.trioMember small{display:block}
+.trioMember strong{font-size:17px;line-height:1.35;margin:6px 0}
+.trioMember b{font-size:13px;color:#5832bc;font-weight:600}
+.trioMember:first-child{background:linear-gradient(120deg,#373568,#222742 95%);color:white;border-color:#333764}
+#trioLab .trioMember:first-child :is(small,p,span){color:#d3d4ef}
+#trioLab .trioMember:first-child b{color:#ddfc99}
+.trioMetrics{padding-block:8px;text-align:center}
+.trioMetrics>div+div{border-left:1px solid var(--border)}
+.trioMetrics strong{font-size:19px;color:#313959;display:block}
+.trioMetrics>div:first-child strong{color:#5735c8}
+.trioTags{gap:6px}
+.trioTags span,.trioPath b{padding:3px 9px;background:#efecff;color:#5437b0;font-size:12px;font-weight:600;border-radius:7px}
+.trioTags strong{margin-right:4px}
+.trioPath span{color:#8267e9}
+.trioPath b{color:#076c60;background:#e2f6f0}
+.trioLink+.trioLink,.trioCard{margin-top:12px;border-top:1px solid var(--border);padding-top:13px}
+#trioDetail .trioLink p,#trioDetail .trioCard p{margin-top:4px;color:#38425f}
+#trioDetail .trioCard small{display:block;margin-top:4px}
+.trioRisks{margin-top:14px;padding:12px 14px;background:#fff6e7;color:#92460e;font-size:13px;border-radius:10px}
+#trioDetail .trioRisks p{color:#774419;margin-top:4px}
+#trioDetail details{margin-top:12px}
+#trioDetail details:only-child{margin:0}
+#trioDetail details .trioHeading{margin-top:10px;font-size:13px;gap:4px}
+#trioDetail details .trioHeading b{color:#563ac6}
+.trioBox{display:grid;grid-template-columns:minmax(90px,25%) minmax(0,1fr) auto;align-items:center;gap:4px 14px;margin-top:16px}
+.trioBox strong{font-size:13px;color:#5838b8;min-width:63px;text-align:right}
+.trioTrack{background:#edf0f6;border-radius:5px}
+.trioTrack i{display:block;height:7px;border-radius:5px;background:#937bf0}
+#trioDetail .trioBox p{grid-column:1/-1;margin:0}
+@media(min-width:920px) and (min-height:690px){
+ #trioSetup{position:sticky;top:var(--gap);max-height:calc(100vh - var(--gap) * 2);overflow:auto;scrollbar-width:thin}
+}
+@media(max-width:1120px){
+ #trioRank{grid-template-columns:minmax(0,1fr);gap:6px}
+ .trioMember{padding:10px}
+ .trioMember strong{font-size:15px}
+}
+@media(max-width:830px){
+ .trioLayout{display:block}
+}
+@media(max-width:540px){
+ #labBody #trioPromo{padding:14px}
+ #openTrios{width:100%}
+ #trioLab .labBar .labInline{width:100%}
+ #trioLab .labBar button{flex:1}
+ #trioRank button{padding:8px;gap:7px}
+ #trioRank button>b{font-size:12px}
+ #trioLab #trioLockLead{font-size:12px;padding:4px 7px}
+ .trioLine{grid-template-columns:minmax(0,1fr);gap:7px}
+ .trioMember{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:4px 8px;align-items:center}
+ .trioMember span{grid-column:1}
+ .trioMember b{grid-column:2;grid-row:1}
+ .trioMember strong{margin:0}
+ #trioLab .trioMember p{margin:0}
+ .trioMember small{grid-column:1/-1}
+ .trioMetrics{gap:0}
+ .trioMetrics strong{font-size:16px}
+ .trioBox{gap:4px 7px}
+}

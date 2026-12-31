@@ -14,6 +14,7 @@ from solver import solve
 from board_review import review_board
 from card_db import CARD_PATH, DB_VERSION, DATABASE, compile_library, parse_json
 from trade import PRICES, SELL_PRICE
+from lineup_lab.battle_sim import process as battle_request
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
@@ -65,6 +66,17 @@ def card_library():
         return jsonify(compile_library(payload["cardOverrides"]).view())
     except ValueError as exc:
         return jsonify(error=str(exc) if not str(exc).isascii() else "卡库数据格式无效"), 400
+
+
+@app.post("/battle")
+def battle():
+    """战斗试算只使用本次请求的数据，与配装搜索和训练独立。"""
+    if not request.is_json:
+        return jsonify(error="请使用 JSON 输入"), 400
+    try:
+        return jsonify(battle_request(parse_json(request.get_data())))
+    except (ValueError, RecursionError) as exc:
+        return jsonify(error=str(exc) if isinstance(exc, ValueError) else "模拟配置嵌套层数过多"), 400
 
 
 @app.post("/review")

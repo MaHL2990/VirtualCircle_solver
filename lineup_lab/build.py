@@ -6,6 +6,11 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
+if __package__:
+    from . import balance
+else:
+    import balance
+
 HERE = Path(__file__).resolve().parent
 DEFAULT = HERE.parent / "local"
 SCHEMA = """
@@ -205,6 +210,7 @@ def build(root,out,label):
         finally:
             db.close()
         ui["label"]=label or key
+        balance.prepare_lab_view(ui)
         html=(HERE/"index.html").read_text(encoding="utf8")
         html=html.replace("/*MODEL*/",(HERE/"model.js").read_text(encoding="utf8"))
         html=html.replace("/*DATA*/",dump(ui).replace("<","\\u003c"))

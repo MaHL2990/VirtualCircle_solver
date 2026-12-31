@@ -19,8 +19,28 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 - `card_lang.py` 解析并检查表达式。`rules.py` 在实盘上独立结算，`card_cp.py` 生成约束，`star_bounds.py` 计算保守上界。增加新的运算符时需同时覆盖这些路径及对应测试。
 - `board_review.py` 按传入的机位、卡位和等级调用 `rules.score`，对照实测星数。实盘复核不会调用搜索或生成交易。
 - `solver.py` 负责试摆和 CP-SAT 求解。本机版先调用 `small_solver.py` 检查能否完成小盘精确搜索。若规模过大或尝试超时，则转入通用求解流程。静态版无需加载 NumPy。
-- `experiment=true` 且 `plans=3` 时，求解器在原三个方向之外最多返回 24 套已复核摆法。先覆盖名单，再按激活特性、卡组和卡牌受益人选取。复用已找到的摆法换人，不逐个阵容重新跑完整搜索。
-- `static/role-values.js` 是[内置数值快照](../lineup_lab/role-values.md)。`static/role-files.js` 校验玩家副本，`static/lineup-policy.js` 计算赛前特征和排序，`lineup_lab/bandit.js` 提供[单步实战反馈接口](../lineup_lab/bandit.md)。后者不打包到网站。
+- `static/role-values.js` 是[内置数值快照](../lineup_lab/role-values.md)。`static/role-files.js` 校验和迁移玩家副本。`lineup_lab/bandit.js` 提供[单步实战反馈接口](../lineup_lab/bandit.md)，不打包到网站。
+
+## 智能配队
+
+工作台和实验页的 `#learning` 共用开关，初始关闭。开启后，本机与静态版使用同一套候选生成和排序流程。
+
+1. `static/opponent-scenarios.js` 为全部候选生成同一组对手，未知时用 21 个场景，手动指定时用 1 个。`static/opponent-clues.js` 固定已知项，按敌方角色和风格调整未知项。四项齐全时只算 1 场。
+2. `static/lineup-rank.js` 在求解前逐场景对持卡、商店中的特性做单卡和互补卡试算。可选的 `synergyHints` 按优先顺序给出最多 12 个特性卡名，求解器仍独立核对库存、PT 和格子。提示分不带入最终排序。
+3. `experiment=true` 且 `plans=3` 时，`solver.py` 为每种允许的上阵人数补找能留出特殊格的机位和开格路径，先试初始卡组及机位轮换，再轮流扩展单卡、双卡和相邻属性组合。调用 `rules.score` 复核后，按上阵名单、特性、卡组和受益人保留多样化摆法。原三方向之外的 `experimentChoices` 最多 64 套。限时试摆不能保证找到所有可行组合。
+4. `static/lineup-policy.js` 枚举允许的风格和主手，遵守 `lockStyle`、指定主副手及主手留空设置。`static/lineup-rank-worker.js` 在浏览器后台调用评分逻辑。先固定一套完整方案汇总所有场景，再按各方向选优。仅对入选方案另算关闭特殊格特性的对照结果。[评分依据](scoring.md#对手场景与推荐分)
+5. `static/experiment.js` 展示各方向分数与所选场景的技能变化，按当前方案导出赛前记录。可选权重另用旧版线性特征排序，无需模型也可比较三个方向。当前没有随站分发的预训练模型。
+
+在智能配队的 `mix` 模式下，新增合法摆法也参与更新分项参考最大值。若分母提高，按最终基准重算各项并复核最低分，清除失效的最优性标记。没有合格候选时提示降低要求或延长搜索。普通面板求解沿用原有流程。
+
+## 协同索引和规则
+
+更新角色数值快照后，核对 [skill_rules.psv](../lineup_lab/skill_rules.psv) 的每个解锁节点，在有对应本地角色库的环境执行 `python lineup_lab/export_synergy.py`。生成的 `static/skill-mechanics.js` 随站点分发，运行和打包不需要本地数据库。导出器检查版本、风格、技能编号和等级，保留效果图编号、未核实原因及参数引用。玩家文件仍按原有结构校验。
+
+- `static/card-mechanics.js` 按类型和特性模板识别机制，按运行中的卡库求值。`static/trait-effects.js` 处理已激活特性的事件次数、作用方、叠层和累计上限。新增特性要核对单位、阶段、共用资源和效果溢出。
+- `static/synergy.js` 选择每个技能的最高已解锁等级，处理属性比较、等级分支、资源和累计事件。`static/skill-effects.js` 按技能条件和当前参数评价收益。仅能确认功能的节点保留条件说明。
+- `static/synergy-view.js` 使用独立的试算副本，临时试卡和手动事件不回写工作台。新增规则后同步更新覆盖测试和使用说明。
+- [三人组队搜索](trios.md) 共用 `static/trio-search.js`。浏览器通过 `trio-worker.js` 调用，命令行可用 `node lineup_lab/trios.js local/trio-results` 生成内置快照的报告。
 
 ## 卡图与识别样本
 
@@ -36,12 +56,18 @@ uv run --no-project --python 3.13 --with-requirements requirements.txt python ap
 
 ```sh
 python -m unittest
-python -m unittest lineup_lab.test_experiment
-node --test test_scan.js test_ui.js test_rule_picker.js test_card_library.js test_import.js test_experiment.js lineup_lab/test_bandit.js lineup_lab/test_model.js
+python -m unittest lineup_lab.test_build lineup_lab.test_experiment lineup_lab.test_synergy_export
+python -m unittest discover -s lineup_lab -p "test_battle*.py"
+node --test test_scan.js test_ui.js test_rule_picker.js test_card_library.js test_import.js test_experiment.js test_card_mechanics.js test_synergy.js lineup_lab/test_bandit.js lineup_lab/test_model.js
+node --test test_skill_effects.js test_trait_effects.js test_lineup_rank.js
+node --test test_opponent_scenarios.js test_opponent_clues.js test_scenario_rank.js
+node --test test_battle_input.js
+node --test test_trio_links.js test_trio_boxes.js test_trio_search.js
 ```
 
-- Python 测试覆盖小盘全量枚举、固定盘逐卡复核、随机上界、交易和进度接口。
-- 前端测试覆盖机体属性、图标和星数识别、库存合并、规则选择和校验。
+- Python 测试覆盖小盘全量枚举、固定盘逐卡复核、随机上界、交易、进度接口及实验候选的独立复算。
+- [战斗规则复算](battle-rules.md)使用独立的标准库测试。缺少本地提取数据时跳过依赖原表的部分。
+- 前端测试覆盖机体属性、图标和星数识别、库存合并、规则选择、技能与特性效果、智能配队方向和职责限制。
 - 对照脚本 `benchmark_rules.py` 从 Git 历史读取上游版本，需使用带历史的仓库。[查看复测命令](card-rules/performance.md#reproduce)
 
 ## 浏览器与本机对照测试
@@ -55,6 +81,9 @@ uv run --no-project --python 3.13 --with-requirements requirements-browser.txt p
 uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_art_test.py
 uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_desk_test.py
 uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_experiment_test.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_synergy_test.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_trio_test.py
+uv run --no-project --python 3.13 --with-requirements requirements-browser.txt python browser_battle_test.py
 ```
 
 脚本在回环地址的项目子目录启动临时静态站，使用独立浏览器会话。多线程测试需要可用的 Service Worker 和至少 3 个逻辑核心。它同时检查禁用隔离、首次加载失败、持续加载失败、非法输入与无解情况。测试数据包括五种目标的小盘、解锁路径、三机体、最低分、全卡库存和演示盘。每个结果都以本机 `rules.score` 复算。对已证最优的结果还比较目标、总星、解锁数和综合基准，允许同分摆法不同。限时综合盘另取各端分项上限的最大值作为统一基准复评。

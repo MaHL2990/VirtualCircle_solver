@@ -131,12 +131,19 @@ def log(label, name, d, r):
 
 def open_page(browser, url, isolated):
     page = browser.new_page(service_workers="allow" if isolated else "block")
-    page.on("pageerror", lambda error: print("JS error:", error))
+    errors = []
+    page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
+    page.on("requestfailed", lambda req: errors.append((req.url, req.failure))
+            if req.resource_type == "script" and req.failure != "net::ERR_ABORTED" else None)
     page.goto(url, wait_until="commit")
     if isolated:
         page.wait_for_function("self.crossOriginIsolated && !!document.querySelector('#solve')", timeout=15000)
     page.wait_for_function("!document.body.inert && !!document.querySelector('#solve')?.onclick")
     assert page.evaluate("crossOriginIsolated") == isolated
+    assert not errors, errors
+    assert page.evaluate("""()=>[RoleFiles, LineupPolicy, Synergy, SkillEffects, TraitEffects,
+        LineupRank, Experiment].every(api=>typeof api==='object'&&api!==null)""")
+    page.on("pageerror", lambda error: print("JS error:", error))
     return page
 
 

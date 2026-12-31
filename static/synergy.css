@@ -1,0 +1,95 @@
+#inspectSynergy{width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--gap);padding:11px 16px;color:#5338b6;background:#f9f7ff;border-color:#d8d0fa}
+#inspectSynergy:hover{background:#ede9ff}
+#inspectSynergy span{font-size:18px}
+#labBody .synHero{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:0;padding-block:15px}
+.synHero h2{margin:0;font-size:19px}
+#labBody #synOrigin{margin:2px 0 0}
+#labBody .synIntro{margin:12px 3px}
+#labBody #synInvalid{color:#a3371e;background:#ffebe4;padding:8px 12px;position:sticky;top:0;z-index:2}
+.synStale{opacity:.55}
+.synLayout{display:grid;grid-template-columns:minmax(345px,32%) minmax(0,1fr);gap:var(--gap);align-items:start}
+#synergyLab section{min-width:0;overflow-wrap:anywhere}
+#synergyLab h2{gap:6px;flex-wrap:wrap;line-height:1.6}
+#synergyLab h2:before{content:"";width:4px;height:16px;border-radius:6px;background:#866cf5}
+#synergyLab h2{justify-content:start;gap:9px}
+.synHero .labInline button:first-child{background:#6042d4;color:white;border-color:#6042d4}
+.synQuad,.synPick,.synPair,.synEvents{display:grid;gap:8px}
+.synQuad{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:6px}
+.synPick{grid-template-columns:1.2fr 1fr .7fr}
+.synPair{grid-template-columns:1fr 1.55fr;margin-bottom:10px}
+.synEvents{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}
+.synTabs,.synChips,.synSummary,.synMeta,.synName{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.synTabs{margin-bottom:12px}
+#labBody .synTabs button,#labBody .synChips button{font-size:12px;padding:5px 9px;overflow-wrap:anywhere;white-space:normal}
+.synTabs [aria-pressed=true]{background:#eae6ff;border-color:#b4a6f6;color:#4823b0}
+.synChips{margin:10px 0}
+.synStack{display:flex;align-items:center;gap:6px;margin-top:12px;color:#4f4772}
+.synOption{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px}
+.synOption span{font-size:12px;border-radius:6px;padding:2px 7px}
+.synOption button{color:#5138ba;white-space:normal}
+.synNeed{display:grid;grid-template-columns:minmax(120px,30%) minmax(0,1fr);gap:15px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
+.synNeed strong{margin-left:8px;color:#5335b7}
+.synChips button{background:#f3f1ff;border-color:transparent;color:#4932a1}
+#labBody .synRemove{padding:0;margin-top:9px;font-size:12px;color:#777e98;border:0}
+#synergyLab input,#synergyLab select{font-size:13px}
+.synGrid,.synSamples{display:grid;align-items:stretch;text-align:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.synGrid{grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr))}
+.synGrid>*{display:flex;flex-direction:column;justify-content:center;padding:7px 3px}
+.synGrid>:nth-child(5n+1){text-align:left;padding-left:10px}
+.synGrid strong small,.synReview{align-self:start;text-align:left}
+.synGrid>small,.synSamples>small{background:#f5f6fb;color:#636d85}
+.synGrid>span,.synGrid>strong{border-bottom:1px solid #ececf4;font-size:14px}
+.synGrid small,.synName small,.synSkill small{font-size:12px;font-weight:400;color:#737b91}
+.synGrid .synValue{color:#5239c2;font-weight:700;background:#f8f6ff}
+.synSummary{margin-left:auto}
+#synergyLab .synSummary span,.synName>span{font-size:12px;padding:3px 8px;font-weight:600;border-radius:6px;color:#505b73;background:#eef0f7}
+#synergyLab .synUp,#synergyLab .synSummary .synUp{color:#087454;background:#dbf6e9}
+#synergyLab .synDown,#synergyLab .synSummary .synDown{color:#a43c20;background:#ffebe3}
+.synChecks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.synCheck{display:flex;flex-direction:column;padding:12px 14px;border:1px solid var(--border);border-radius:11px}
+.synName>span{margin-left:auto}
+.synMath{margin-top:auto;font-size:13px;font-variant-numeric:tabular-nums;padding-top:9px;color:#72798d}
+.synMath div,.synChain{display:flex;justify-content:space-between;align-items:center;gap:3px 8px;flex-wrap:wrap}
+.synMath div+div{margin-top:4px;color:#292e52}
+.synChain{padding:13px 16px;margin-top:12px;background:#27284c;color:#f9f8ff;border-radius:10px}
+.synChain b{color:#d9ff9b;font-size:17px}
+#labBody .synChain p{color:#d3d6f2;margin:0;width:100%}
+.synEffect,.synSkill{padding:10px 0;font-size:13px;border-bottom:1px solid #ececf4}
+.synEffect>b{display:block;color:#5537bd;margin-top:4px}
+.synEffect:first-of-type{padding-top:0}
+#labBody .synEffect p,#labBody .synSkill p{margin-top:3px}
+#synSweep .synPair{max-width:310px;grid-template-columns:1.3fr 1fr}
+.synSamples{grid-template-columns:1.9fr repeat(var(--n),minmax(0,1fr)) 1.3fr;font-size:12px;gap:3px}
+.synSamples>*{display:grid;place-items:center;padding:6px 1px;border-radius:4px}
+.synSamples small{font-size:12px}
+.synSamples strong{text-align:left;justify-self:start}
+.synSamples i{font-style:normal;color:#858ba4;background:#f5f6fb}
+.synSamples .keep{background:#ebe7ff;color:#5c41b7}
+.synSkill>small{margin-left:9px}
+#synergyLab .synReview{display:block;font-size:11px;color:#98611d;margin:6px 0 0}
+.synMeta{margin:6px 0 9px;line-height:1.6;font-size:12px;color:#606c86}
+.synMeta span{background:#f1f3f9;padding:2px 6px;border-radius:4px}
+.synMeta small{font-size:12px;color:#5a45a6}
+#labBody .synRel{color:#5336b9}
+#labBody .synCalc{color:#313955;background:#f4f6fd;border-left:3px solid #9d8ee5;padding:7px 10px;border-radius:4px}
+@media(max-width:1050px){
+  .synChecks{grid-template-columns:1fr}
+  .synNeed{grid-template-columns:1fr;gap:0}
+  .synLayout{grid-template-columns:322px minmax(0,1fr)}
+}
+@media(max-width:760px){
+  .synLayout{display:block}
+  #synergyLab .labInline{gap:6px}
+  #labBody .synHero button{font-size:12px;padding:5px 7px}
+  #labBody #synergyLab section{padding:13px}
+  #synergyLab h2{font-size:15px}
+  .synSamples{font-size:11px;gap:2px}
+  .synSamples small{font-size:10px}
+  .synGrid strong,.synGrid>span{font-size:12px}
+  .synGrid small{font-size:11px}
+  .synGrid>:nth-child(5n+1){padding-left:2px}
+  .synSummary{margin:0}
+  #synergyLab .synSummary span{font-size:11px;padding:2px 4px}
+  #lab header nav button{font-size:13px}
+  .synQuad input{padding-inline:4px}
+}

@@ -103,6 +103,51 @@ body:has(#cardEditor[open]){overflow:hidden}
 .ceParam label{flex:1;overflow-wrap:anywhere}
 .ceMeta{display:grid;gap:12px}
 #cardEditor .ceCheck{display:flex;align-items:center;font-size:15px;color:#35344b;font-weight:600}
+.ceTraitHead,.ceTraitTitle,.ceTuneMenu,.ceCurveControls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#cardEditor :is(.ceTraitHead,.ceTraitSummary,.ceTune) small{font:12px/1.5 "Microsoft YaHei UI",sans-serif;color:#626781;text-align:left;align-self:auto}
+#cardEditor .ceTraitHead label:last-child:not(.ceCheck){display:flex;align-items:center;gap:10px;margin-left:auto}
+#cardEditor #ceLogic{width:90px;font-variant-numeric:tabular-nums}
+.ceTraitSummary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:12px 0 16px;overflow-wrap:anywhere}
+.ceTraitTitle,.ceTraitSummary>small{grid-column:1/-1}
+.ceTraitTitle{gap:4px 12px}
+.ceNormal,.ceWin{padding:11px 15px;border-radius:10px;color:#265a56;background:#eff8f6;font-size:13px}
+.ceWin{background:#f3efff;color:#5235ac}
+.ceTraitValues{display:flex;align-items:baseline;justify-content:space-between;gap:2px 8px;flex-wrap:wrap;font-variant-numeric:tabular-nums;margin-top:3px}
+.ceTraitSummary strong{font-size:17px;line-height:1.4}
+.ceTune{border:1px solid #dfe1ee;border-radius:12px;overflow:hidden}
+.ceTuneMenu{padding:10px 16px;background:var(--soft);justify-content:space-between;border-bottom:1px solid var(--line)}
+#cardEditor .ceTuneMenu select{width:auto;max-width:100%;height:33px;font-size:13px}
+.ceCurveBox{padding:12px 16px}
+.ceCurveControls{align-items:end}
+.ceCurveControls label{flex:1 1 90px}
+.ceCurveControls button{min-height:35px}
+.ceChart{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:repeat(2,47px) auto;gap:0 12px;padding:18px 10px 8px 0;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.ceGraph{grid-area:1/2/3/3;position:relative;background:linear-gradient(90deg,#dfe1ef 1px,transparent 1px) 0 0/33.3333% 100%,linear-gradient(#e6e7f0 1px,transparent 1px) 0 0/100% 50%,linear-gradient(white,#f7f6ff);box-shadow:1px 1px #dfe1ef}
+.ceGraph svg{display:block;width:100%;height:100%;overflow:visible;stroke:var(--purple);stroke-width:2;fill:none}
+.ceMin{grid-area:2/1;align-self:end;transform:translateY(50%)}
+.ceMax{grid-area:1/1;align-self:start;transform:translateY(-50%)}
+.ceTicks{grid-area:3/2;display:flex;justify-content:space-between;margin-top:7px}
+.ceCursor{position:absolute;width:11px;height:11px;transform:translate(-50%,-50%);background:var(--violet);border:2px solid white;border-radius:50%;box-shadow:0 0 0 3px #6347dc24}
+#cardEditor .ceGraph input[type=range]{position:absolute;inset:0;width:100%;height:100%;padding:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.ceGraph:focus-within{outline:2px solid #8369f1;outline-offset:6px}
+.ceRaw{margin:16px 0}
+.ceRaw summary{color:var(--violet);font-size:13px}
+.ceRaw p{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:860px){
+  .ceTraitHead{gap:6px}
+  #cardEditor .ceTraitHead label:last-child:not(.ceCheck){margin-left:0}
+  .ceTuneMenu,.ceCurveBox{padding:10px 12px}
+  .ceTraitSummary{gap:8px}
+  .ceNormal,.ceWin{padding:10px 12px}
+}
+@media(max-width:510px){
+  .ceTraitSummary{grid-template-columns:minmax(0,1fr)}
+  #cardEditor .ceTuneMenu select{width:100%}
+  .ceTraitTitle{align-items:start;flex-direction:column}
+  .ceTraitSummary strong{font-size:16px}
+  .ceCurveControls{gap:6px}
+  .ceCurveControls button{margin-left:auto}
+}
 .ceBottom{border-top:1px solid var(--line);padding:13px 24px;background:white}
 #ceMessage{flex:1;max-height:84px;font-size:13px;overflow-wrap:anywhere;color:var(--muted)}
 #ceMessage.ceGood{color:#167459}

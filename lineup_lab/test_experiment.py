@@ -7,6 +7,7 @@ import sqlite3
 import unittest
 
 from lineup_lab import export_experiment as exp
+from lineup_lab import balance
 
 
 def read_constant(path, name):
@@ -81,6 +82,48 @@ class ExperimentCatalog(unittest.TestCase):
         repeated = fields(990010005)
         self.assertEqual((repeated["fpGainPerCnt"], repeated["fpGainPerCnt#2"]), (1, 0))
 
+    def test_balance_notices_and_playable_styles(self):
+        self.assertEqual(len(self.entries), 24)
+        self.assertEqual(len(self.by_id), 480)
+        self.assertFalse(any(e["role"] in balance.UNAVAILABLE for e in self.entries))
+        self.assertIn("2026-12-29", self.catalog["label"])
+
+        def args(i):
+            return {a["key"]: a["value"] for a in self.by_id[990000000+i]["args"]}
+
+        for i in (8007, 8012):
+            self.assertEqual(args(i)["fpGainCnt"], 2)
+        self.assertNotIn("fpExtraGainCnt", args(8007))
+        self.assertEqual(args(8012)["fpExtraGainCnt"], 3)
+        for i in (8025, 8031):
+            self.assertEqual(args(i)["fpThCnt"], 5)
+        for i in (13003, 13009):
+            self.assertEqual(args(i)["MissCount"], 5)
+        self.assertEqual(args(13001)["CrushAdd"], 0.004)
+        self.assertEqual(args(13012)["fpLeopardReduction"], 0.004)
+        self.assertNotIn("fpLeopardReduction", args(13007))
+        self.assertEqual(args(13012)["GuardPct"], 0.3)
+        for i in (13027, 13032):
+            self.assertEqual(args(i)["fpThCnt"], 6)
+        self.assertEqual(args(13027)["damage.900138024"], 2)
+        self.assertEqual(args(13025)["fpThCnt"], 8)
+
+        for i, extra in ((11025, 0.45), (11031, 0.65)):
+            self.assertEqual(args(i)["fpAoyiRate"], 9.5)
+            self.assertEqual(args(i)["fpManaBasePct"], 950)
+            self.assertEqual(args(i)["fpDmgPerBlack"], extra)
+            hits = [a for a in self.by_id[990000000+i]["args"] if a.get("singleHit") or a.get("damage")]
+            self.assertEqual([a["value"] for a in hits], [9.5])
+        self.assertEqual((args(9021)["nPillarBlock"], args(9021)["nGloomBlock"]), (250, -25))
+        self.assertFalse({"fpGuardAddPct", "fpGuardReducePct"} & args(9021).keys())
+        for i in (9027, 9032):
+            self.assertEqual(args(i)["fpGuardHealRatio"], 0.08)
+            self.assertNotIn("fpGuardAddMaxRatio", args(i))
+        self.assertEqual(args(9026)["fpGuardAddMaxRatio"], 0.015)
+        for i, ap in ((9005, 1), (9011, 2)):
+            self.assertEqual((args(i)["fpAtkAddStkRatio"], args(i)["fpBaseHealRatio"]), (0.3, 0.3))
+            self.assertEqual(args(i)["fpGainCnt"], ap)
+
     def test_unsupported_parameters_fail_closed(self):
         sample = dict(id=1, graph_id=dict(args=[{"$type": "future.BVector", "value": [1, 2]}]))
         with self.assertRaisesRegex(ValueError, "BVector"):
@@ -94,13 +137,18 @@ class ExperimentCatalog(unittest.TestCase):
         if current["version"] != self.catalog["snapshot"]:
             self.skipTest("工作台与本地研究库版本不同")
         with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True)) as db:
-            generated = exp.export(db, exp.DEFAULT_MASTER)
-            self.assertEqual(self.entries, generated["entries"])
-            n = db.execute("SELECT COUNT(*) FROM roster WHERE style_name IS NOT NULL").fetchone()[0]
-            self.assertEqual(n, len(self.by_id))
+            history = {}
+            generated = exp.export(db, exp.DEFAULT_MASTER, history=history)
+            self.assertEqual(exp.script(generated, history), exp.OUTPUT.read_text(encoding="utf-8"))
+            ids = {gid for gid, role in db.execute("SELECT id,role FROM roster WHERE style_name IS NOT NULL")
+                   if role not in balance.UNAVAILABLE}
+            self.assertEqual(ids, self.by_id.keys())
             for gid, source in db.execute("SELECT id,passive_source FROM roster WHERE style_name IS NOT NULL AND passive IS NOT NULL"):
+                if gid not in ids:
+                    continue
                 skill = json.loads(source)
-                args = [a for a in self.by_id[gid]["args"] if not a.get("damage")]
+                raw = history.get("args", {}).get(gid, self.by_id[gid]["args"])
+                args = [a for a in raw if not a.get("damage")]
                 self.assertEqual(args, exp.parameters(skill))
 
 

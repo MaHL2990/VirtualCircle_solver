@@ -131,6 +131,24 @@ def exercise(browser, url):
         page.set_viewport_size(dict(width=width, height=860))
         assert page.evaluate("""()=>[...document.querySelectorAll('.setup label,main section,.supply')]
             .every(el=>el.scrollWidth<=el.clientWidth+2)"""), width
+    # 旧存档中的未开放角色既不能留在候选中，也不能占用剩余成员的主手或机位。
+    old = page.evaluate("""()=>{
+        const key=gameKey(data.dbVersion),saved=JSON.parse(localStorage.getItem(key))
+        Object.assign(saved.d.people[1],{roleId:90019001,name:'伊万酱哒油'})
+        const raw=JSON.stringify(saved)
+        localStorage.setItem(key,raw)
+        return raw
+    }""")
+    page.reload()
+    page.wait_for_selector("#unitTabs button:nth-child(3)")
+    assert page.locator("#unitTabs button").count() == 3 and page.input_value("#lead") == "2"
+    assert page.input_value("#teamSense") == ""
+    assert page.evaluate("""old=>Object.keys(localStorage).some(k=>k.startsWith('xuhuan.roster-backup.')
+        &&localStorage.getItem(k)===old)""", old)
+    assert page.evaluate("!solveInput().people.some(p=>p.roleId===90019001)")
+    page.click("#chooseRole")
+    page.fill("#roleSearch", "伊万")
+    assert page.locator("#roleList button").count() == 0
     assert not errors, errors
     page.close()
 

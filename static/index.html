@@ -13,6 +13,9 @@
 <link rel="stylesheet" href="static/import-review.css">
 <link rel="stylesheet" href="static/desk.css">
 <link rel="stylesheet" href="static/experiment.css">
+<link rel="stylesheet" href="static/synergy.css">
+<link rel="stylesheet" href="static/battle-view.css">
+<link rel="stylesheet" href="static/trio-view.css">
 </head>
 <body>
 <header id="deskHeader"><div class="logo"><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><path fill="#a997ff" d="M1 7h9l10 20 5-10 8 1-9 17h-9z"/><path fill="#eaff97" d="M30 0q1 10 10 11-9 1-10 11-1-10-10-11Q29 10 30 0"/></svg></div><h1>虚环 <em>/</em> 配队工作台 <small>非官方</small></h1><span id="saved"></span><button id="openLab" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 3h6m-5 0v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14h10"/></svg>实验功能</button><button id="editCards" disabled><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="3" width="13" height="16" rx="2"/><path d="M4 7v13q0 2 2 2h10M11 8h7m-7 4h5"/></svg>心得卡库</button><button id="importBtn">识别截图 <kbd>Ctrl + V</kbd></button><button id="demo">载入演示</button><button id="reset">新对局</button></header>
@@ -20,7 +23,7 @@
   <header>
     <button id="labBack">← 配队工作台</button>
     <h1>实验功能</h1>
-    <nav aria-label="实验功能"><button id="labEditor">角色数据</button><button id="labPolicy">强化学习</button></nav>
+    <nav aria-label="实验功能"><button id="labEditor">角色数据</button><button id="labSynergy">协同评价</button><button id="labPolicy">智能配队</button><button id="labBattle">动态战斗</button></nav>
   </header>
   <div id="labBody">
     <div id="labNotice" role="status" hidden></div>
@@ -77,10 +80,138 @@
         </aside>
       </div>
     </div>
+    <section id="trioPromo" hidden>
+      <div>
+        <h2>按技能配合找队友</h2>
+        <p>可固定角色和风格，比较三人阵容、关键心得卡和适用芯盒。</p>
+      </div>
+      <button id="openTrios">三人组队搜索 <span aria-hidden="true">→</span></button>
+    </section>
+    <div id="synergyLab" hidden></div>
+    <div id="trioLab" hidden>
+      <section class="labBar">
+        <div>
+          <h2>三人组队搜索</h2>
+          <p id="trioSource"></p>
+        </div>
+        <div class="labInline">
+          <button id="trioExport" disabled>导出结果</button>
+          <button id="trioBack">← 返回协同评价</button>
+        </div>
+      </section>
+      <div class="trioLayout">
+        <section id="trioSetup">
+          <h2>组队条件</h2>
+          <label>选手范围
+            <select id="trioPool"><option value="all">全部角色</option><option value="desk">工作台已选角色</option></select>
+          </label>
+          <p id="trioPoolNote"></p>
+          <div class="trioHeading"><h3>指定上阵</h3><button id="trioReset">清除指定</button></div>
+          <div id="trioLocks"></div>
+          <p>留空的位置由程序补齐。可指定一名主手，其他位置由程序比较。</p>
+          <label class="trioCheck"><input type="checkbox" id="trioOwned">仅从工作台持有的心得卡中推荐</label>
+          <details id="trioInputs">
+            <summary>统一试算条件</summary>
+            <div id="trioAssumptions"></div>
+            <p id="trioAssumptionNote"></p>
+          </details>
+          <div class="trioActions">
+            <button class="labPrimary" id="trioRun">搜索三人阵容</button>
+            <button id="trioCancel" hidden>停止</button>
+          </div>
+          <p>仅比较技能配合，不改动现有配队或库存。评分不能换算成实战胜率。</p>
+        </section>
+        <div>
+          <section id="trioSummary">
+            <div class="trioHeading">
+              <h2>候选阵容</h2>
+              <div class="labInline">
+                <span id="trioCount"></span>
+                <select id="trioMode" aria-label="阵容展示方式" disabled>
+                  <option value="rows">按联动机制看代表队</option>
+                  <option value="top">按配合总分看前 12 套</option>
+                </select>
+              </div>
+            </div>
+            <p id="trioStatus" role="status"></p>
+            <p id="trioCommon"></p>
+            <progress id="trioProgress" max="100" aria-label="组队搜索进度" hidden></progress>
+            <div id="trioRank"></div>
+          </section>
+          <div id="trioDetail"></div>
+        </div>
+      </div>
+    </div>
+    <div id="battleLab" hidden>
+      <section class="labBar">
+        <div><h2>动态战斗 <small>模拟实验</small></h2>
+          <p>按满同接、满抗压开局。此处使用独立副本，调参不会改动工作台或参与训练。</p>
+        </div>
+        <div class="labInline">
+          <label class="btCheck" title="仅当工作台面板不含成长时勾选，再点重新读取"><input type="checkbox" id="battleGrowth">读取时额外计入意志成长</label>
+          <button id="battleReload">重新读取工作台</button>
+          <button id="battleImport">导入配置或参数</button>
+          <input type="file" accept=".json,application/json" hidden id="battleFile">
+          <button id="battleExport">导出配置</button>
+        </div>
+      </section>
+      <div id="battleStatus" role="status" hidden></div>
+      <div class="btLayout">
+        <div>
+          <section>
+            <h2>模拟设置</h2>
+            <div id="battleSettings"></div>
+            <button class="labPrimary" id="battleRun">开始模拟</button>
+            <p id="battleVolume"></p>
+          </section>
+          <section class="btFold"><details id="battlePlan"><summary>每轮策略与爆点</summary><div id="battleRounds"></div></details></section>
+          <section class="btFold"><details><summary>校准参数</summary>
+            <p>下列默认值用于试算，部分常量和触发时序尚待实测。导出参数可以在下一组配置中复用。</p>
+            <div id="battleParams"></div>
+            <div class="labInline"><button id="battleExportParams">导出参数</button><button id="battleDefaults">恢复默认参数</button></div>
+          </details></section>
+          <section class="btFold"><details id="battleAdvanced"><summary>高级配置 · JSON</summary>
+            <p>可修改完整配置，包括成员、招式与场景。应用后会重新校验数据。</p>
+            <textarea id="battleJSON" spellcheck="false" aria-label="完整模拟配置" rows="18"></textarea>
+            <div class="labInline"><button class="labPrimary" id="battleApply">应用修改</button><button id="battleRevert">撤销文本修改</button></div>
+          </details></section>
+        </div>
+        <div>
+          <section id="battlePreview"><h2>上阵与面板</h2>
+            <div id="battleTeams" class="btTeams"></div>
+            <div id="battleComparison"></div>
+            <details id="battleSource"><summary>数据来源与模拟假设</summary><div></div></details>
+          </section>
+          <div id="battleResult" hidden></div>
+        </div>
+      </div>
+    </div>
     <div id="policyLab" hidden>
       <section>
         <h2>配装与上阵建议</h2>
-        <label class="labEnable"><input id="labEnabled" type="checkbox">启用强化学习辅助</label>
+        <label class="labEnable"><input id="labEnabled" type="checkbox">启用智能配队</label>
+        <h3>敌方信息</h3>
+        <div id="labEnemyMode" role="group" aria-label="敌方信息">
+          <button data-mode="unknown">未知</button>
+          <button data-mode="partial">部分已知</button>
+          <button data-mode="manual">手动输入</button>
+        </div>
+        <div id="labClues" hidden>
+          <div class="labPair labConditions">
+            <label>敌方角色（可选）<select id="labEnemyRole"></select></label>
+            <label>战斗风格<select id="labEnemyStyle"></select></label>
+          </div>
+          <div id="labKnown" class="synQuad"></div>
+        </div>
+        <div id="labEnemy" class="synQuad" hidden></div>
+        <p id="labEnemyHint"></p>
+        <div class="labPair labConditions">
+          <label>策略假设（可选）<select id="labWon"><option value="">常态</option></select></label>
+          <label>未指定主手时<select id="labLeadChoice"><option value="auto">自动推荐</option><option value="none">保持留空</option></select></label>
+        </div>
+        <p>按双方满同接、满抗压开局。默认不预设策略胜负。</p>
+        <button class="labPrimary" id="labRun">返回工作台并计算</button>
+        <h3>强化学习模型（可选）</h3>
         <p id="labModelState"></p>
         <div class="labInline">
           <button id="labLoadModel">导入模型 JSON</button><input id="labModelFile" type="file" hidden accept=".json,application/json">
@@ -91,16 +222,22 @@
           <div id="labMembers"></div>
           <p id="labConditions"></p>
         </div>
-        <button class="labPrimary" id="labRun">返回工作台并计算</button>
       </section>
       <section>
-        <h2>如何比较方案</h2>
+        <div class="enemyHead"><h2 id="labPanelTitle">对手预览</h2>
+          <select id="labPreviewTier" aria-label="预览对手强度"><option>较弱</option><option selected>同等</option><option>较强</option></select>
+        </div>
+        <div id="labPanels"></div>
+        <p id="labPanelRule"></p>
+        <h3>如何比较方案</h3>
+        <p id="labAggregation"></p>
         <h3>先满足配装条件</h3>
-        <p>保留原有三个方向，从同次搜索的合法摆法中再选一套。候选最多四人，上阵最多三人。芯盒人数、必激活、属性要求和预算仍然有效。</p>
+        <p>候选最多四人，上阵最多三人。每套摆法先复核人数、库存、预算、必激活特性和属性要求。再比较均衡、输出、生存三个方向，完整方案相同时合并。</p>
         <h3>逐一比较风格和主手</h3>
-        <p>按上阵者的意志和这套摆法的总星核算成长。已指定的主手保持不变，副手不会被改成主手。风格和职责建议不改写手动设置。</p>
-        <h3>规则预览和实战分开</h3>
-        <p>预览参考当前目标、攻防面板、风格推荐属性、直接成长和卡牌利用情况。未核对的技能触发、命中和连招不折算成胜率。</p>
+        <p>按意志和总星核算成长，解锁升级后只取最高等级。固定的主手必上阵，副手不会被改派为主手。可在工作台锁定风格。换风格仍用录入面板，若游戏内发生变化，请更新数值后复算。</p>
+        <h3>了解试算依据</h3>
+        <p id="labAssumption"></p>
+        <p>评分只比较已找到的合法候选。功能标签、未核实的伤害段不直接加分。各方向的分数用于比较，不能换算成胜率。</p>
         <details><summary>奖励函数与模型格式</summary>
           <p>拟用实际采用方案的对局结果作为奖励，胜 +1、平 0、负 −1。未采用或缺少战绩的记录跳过。模拟结果暂不参与训练。</p>
           <p id="labSchema"></p><button id="labTemplate">导出模型格式模板</button>
@@ -231,6 +368,7 @@
     <div id="unitTabs"></div>
     <p id="rosterHint" hidden></p>
     <div id="identity"><button id="chooseRole"></button><label>战斗风格<select id="styleChoice"></select></label><button id="removeUnit" title="移除机体" aria-label="移除机体">✕</button></div>
+    <label id="lockStyleRow" hidden><input type="checkbox" id="lockStyle">智能配队固定此风格</label>
     <details id="styleFacts"><summary></summary><div id="techniques"></div></details>
     <div class="labelLine"><b>配装前面板</b><button id="scanUnit">粘贴属性截图 <kbd>Ctrl + V</kbd></button></div>
     <div id="people"></div>
@@ -247,6 +385,7 @@
   </section>
   <section class="target">
     <h2><i class="mark"><svg viewBox="0 0 24 24"><path d="M4 6h6m4 0h6M4 12h11m4 0h1M4 18h2m4 0h10"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></i>计算目标<select id="mode" aria-label="排序目标"><option value="team">配队偏好</option><option value="mix">综合评分</option><option value="star">芯盒总星</option><optgroup label="其他拼点目标"><option value="sum">四项合计</option><option value="top3">最高三项</option><option value="min">最弱项最大</option></optgroup></select></h2>
+    <div id="smartControl"><label><input id="smartEnabled" type="checkbox">智能配队</label><button id="smartOptions">对手与试算设置 →</button></div>
     <div class="split"><label>主手 · 可留空<select id="lead"></select></label><label>全队最高项<select id="globalHighest"></select></label></div>
     <div class="labelLine"><b id="scopeTitle">全队优先属性</b><select id="scope" aria-label="全队属性统计方式"><option value="average">上阵加权均值</option><option value="peak">各项取最高</option></select></div>
     <div id="teamPolicy">
@@ -275,6 +414,7 @@
 </div><div class="legend" id="legend"></div>
 <div id="detail"></div>
 </section>
+<button id="inspectSynergy" hidden>查看本方案的技能与心得卡协同 <span>→</span></button>
 <div class="actions"><button id="solve">计算配装方案</button><button id="accept" disabled>沿用解锁</button></div>
 <div id="status" role="status"></div>
 <div id="searchProgress" hidden><progress aria-label="搜索预算已用时间"></progress><span></span></div>
@@ -316,7 +456,7 @@
 <div class="shopFooter"><p>计算时按预算选购，持卡不会自动变动。</p><button id="clearShop" hidden>清空商店</button></div>
 </section>
 </div>
-<details class="note"><summary>规则假设与使用说明</summary><p>顶部总星等于有效卡星加每机体 3 星。每张相邻卡给对应拼点加全盘总星，同类暂按叠加。全队总感知影响芯盒和全队感知类效果，相邻条件仍看单个机体。聚光灯++仅可上阵 1 台。心之壁的同行包含自身，限流计入本卡。</p><p>芯盒逻辑取上阵机体之和。特性按不同名称计分，战斗特性数值仅供参考。通用芯盒仅计算卡牌和机体星数。</p><p>浏览器自动保存配置。解锁结果只作建议，在游戏中解锁后点「沿用解锁」。</p></details>
+<details class="note"><summary>规则假设与使用说明</summary><p>顶部总星等于有效卡星加每机体 3 星。每张相邻卡给对应拼点加全盘总星，同类暂按叠加。全队总感知影响芯盒和全队感知类效果，相邻条件仍看单个机体。聚光灯++仅可上阵 1 台。心之壁的同行包含自身，限流计入本卡。</p><p>芯盒逻辑取上阵机体之和，同名特殊格特性只计算一次。开启智能配队后按技能和特性收益比较合法方案。</p><p>浏览器自动保存配置。解锁结果只作建议，在游戏中解锁后点「沿用解锁」。</p></details>
 <details class="note"><summary>免责声明</summary>
 <p>本工具由玩家独立开发，未经《虚环》项目组或腾讯官方背书。游戏名称、商标及相关内容的权利归各权利人所有。</p>
 <p>数据来自「满月回」测试记录及公开配置表。识别、特性预览和求解结果仅供参考，请以游戏内实际显示为准。</p>
@@ -330,13 +470,26 @@
 <script src="static/scan.js"></script>
 <script src="static/card-art.js"></script>
 <script src="static/rule-picker.js"></script>
+<script src="static/card-mechanics.js"></script>
 <script src="static/card-editor.js"></script>
 <script src="static/board-review.js"></script>
 <script src="static/roster.js"></script>
 <script src="static/role-values.js"></script>
 <script src="static/role-files.js"></script>
 <script src="static/lineup-policy.js"></script>
+<script src="static/skill-mechanics.js"></script>
+<script src="static/synergy.js"></script>
+<script src="static/skill-effects.js"></script>
+<script src="static/trait-effects.js"></script>
+<script src="static/opponent-scenarios.js"></script>
+<script src="static/opponent-clues.js"></script>
+<script src="static/lineup-rank.js"></script>
+<script src="static/synergy-view.js"></script>
 <script src="static/experiment.js"></script>
+<script src="static/battle-input.js"></script>
+<script src="static/battle-client.js"></script>
+<script src="static/battle-view.js"></script>
+<script src="static/trio-view.js"></script>
 <script src="static/desk.js"></script>
 <script src="static/ui.js"></script>
 <script src="static/import.js"></script>

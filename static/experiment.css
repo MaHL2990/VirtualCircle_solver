@@ -92,6 +92,58 @@
 .labTeam{margin-block:8px;gap:5px}
 .labTeam span{padding:3px 7px;font-size:12px;border-radius:6px;background:#f0f2f9}
 .labTeam .labLead{background:#eae6ff;color:#4428a9;font-weight:bold}
+#smartControl,#smartControl label,#lockStyleRow,.rankDelta{display:flex;align-items:center;gap:6px}
+#smartControl{border-radius:9px;justify-content:space-between;padding:8px 10px;margin-bottom:10px;background:#f4f5fa}
+#smartControl:has(input:checked){background:#eeeaff}
+#smartControl label,#lockStyleRow{font-size:13px;cursor:pointer;color:#473595;font-weight:600;margin:0}
+#lockStyleRow{font-size:12px;margin-top:8px}
+#smartControl input,#lockStyleRow input{margin:0;accent-color:#6446df;width:15px;height:15px}
+#smartOptions{font-size:12px;background:none;border:0;color:#6244ce;padding:2px 0}
+.labConditions{margin-top:13px}
+#policyLab select,#policyLab input[type=number]{width:100%;min-width:0}
+#labAdvice .rankDelta{font-size:12px;font-weight:500;flex-wrap:wrap;margin:9px 0;gap:5px 12px;color:#727991}
+#labAdvice .rankDelta b{font-weight:600;font-variant-numeric:tabular-nums}
+#labAdvice .gain{color:#097058}
+#labAdvice .loss{color:#af4129}
+#labEnemyMode{display:grid;grid-template-columns:repeat(3,1fr);background:#f2f3fa;padding:4px;border-radius:10px;gap:3px}
+#labBody #labEnemyMode button{background:none;border:1px solid transparent;padding:7px 2px;color:#545c78;font-weight:600}
+#labBody #labEnemyMode [aria-pressed=true]{background:white;color:#5035c1;border-color:#ddd7fa;box-shadow:0 1px 4px #2c1c7012}
+#policyLab .synQuad label{font-size:12px;margin:7px 0 0}
+#policyLab .synQuad input{padding:7px 5px;font-variant-numeric:tabular-nums}
+#policyLab .enemyHead,.sceneHeading,.scenarioInfo{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#policyLab .enemyHead h2{margin:0}
+#policyLab #labPreviewTier,#sceneAxis{width:auto;font-size:12px;color:#5433bb;padding:5px 8px;border-radius:7px;background:white}
+#labPanels,.scenarioGrid{display:grid;grid-template-columns:1.45fr repeat(4,minmax(0,1fr));align-items:center;margin:12px 0 0;gap:3px;font-size:13px;font-variant-numeric:tabular-nums;text-align:center}
+#labPanels>*{padding:6px 0;border-radius:5px}
+#labPanels b,.scenarioGrid>b{color:#666e8d;font-weight:500}
+#labPanels span{background:#f6f7fb}
+#labPanels .highPoint{background:#eeeafe;color:#5033bf;font-weight:600}
+#labPanels .knownPoint{background:#e2f2ff;color:#1d558d;font-weight:600}
+.scenarioInfo{justify-content:flex-start;gap:5px 12px;color:#57617b;font-size:12px;font-variant-numeric:tabular-nums}
+.scenarioInfo>b{color:#5134bd;font-weight:600}
+.sceneHeading{margin-top:12px;color:#29325a}
+.sceneMetrics{display:grid;grid-template-columns:repeat(4,1fr);border-radius:9px;background:#f6f6fb;color:#676e8b;padding:6px 0;margin:8px 0;text-align:center}
+.sceneMetrics b{display:block;color:#283453;font-size:14px;font-variant-numeric:tabular-nums}
+.scenarioGrid{grid-template-columns:1.38fr repeat(3,minmax(0,1fr));font-size:12px;gap:4px;margin:8px 0 12px}
+.scenarioGrid span{text-align:left;color:#475575}
+#labAdvice .scenarioGrid button{background:#f2f4fa;color:#414d6f;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;padding:5px 1px;border-radius:6px;border-color:transparent}
+#labAdvice .scenarioGrid button.high{background:#e2f6f2;color:#076e59}
+#labAdvice .scenarioGrid button.low{background:#ffefea;color:#a8412a}
+#labAdvice .scenarioGrid button:hover{border-color:#765dde}
+#labAdvice .scenarioGrid button[aria-pressed=true]{background:#6749d8;color:white;font-weight:700}
+.scenarioSample{border-block:1px solid var(--border);padding:2px 0 6px}
+.scenarioSample .sceneHeading{justify-content:flex-start;column-gap:12px}
+.scenarioSample strong{color:#4c2bb0}
+.sceneRule,.scenarioSample .sceneHeading span{color:#55607b}
+@media(max-width:450px){
+  #policyLab .synQuad{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #labPanels{font-size:12px}
+  #labAdvice .scenarioGrid{grid-template-columns:70px repeat(3,minmax(0,1fr))}
+  #smartControl{flex-wrap:wrap}
+}
+#plans small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;min-width:0}
+#plans button{grid-template-columns:minmax(0,1fr) auto}
+#plans span{white-space:normal}
 [data-kind=experiment]{--tone:#8c4e10;--wash:#fff3dc}
 #plans:has(>:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
 @media(max-width:1150px){

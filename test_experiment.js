@@ -7,6 +7,40 @@ const policy=require('./static/lineup-policy.js')
 const original=files.freeze(require('./static/role-values.js'))
 const catalog=runInNewContext(readFileSync('static/roster.js','utf8')+'\nRoleCatalog')
 
+test('旧版玩家副本只迁移兼容修改，保留未修改项的新值和原始存档',()=>{
+  const prev=runInNewContext(readFileSync('static/role-values.js','utf8')+'\nRoleValuesLegacy')
+  const legacy=structuredClone(original)
+  legacy.label=prev.label
+  legacy.version=prev.version
+  for(const e of legacy.entries)for(const g of e.growth)if(prev.args[g.id])g.args=structuredClone(prev.args[g.id])
+  legacy.entries.push({role:90019001,style:1,growth:[]})
+  assert.deepEqual(files.load(original,legacy,prev),original)
+  const node=(f,n)=>f.entries.flatMap(e=>e.growth).find(g=>g.id===990000000+n)
+  const field=(f,n,key)=>node(f,n).args.find(a=>a.key===key)
+  field(legacy,11025,'damage.900110836').value=4
+  field(legacy,11025,'fpDmgPerBlack').value=.5
+  field(legacy,9021,'fpGuardAddPct').value=.25
+  field(legacy,9027,'fpGuardAddMaxRatio').value=.08
+  field(legacy,8031,'fpThCnt').value=7
+  node(legacy,3002).will=31
+  node(legacy,3002).nums[0].value=17
+  const prior=structuredClone(legacy),next=files.load(original,legacy,prev)
+  assert.deepEqual(legacy,prior)
+  assert.equal(field(next,11025,'damage.900110836'),undefined)
+  assert.equal(field(next,11025,'fpAoyiRate').value,9.5)
+  assert.equal(field(next,11025,'fpDmgPerBlack').value,.5)
+  assert.equal(field(next,9021,'nPillarBlock').value,250)
+  assert.equal(field(next,9027,'fpGuardHealRatio').value,.08)
+  assert.equal(field(next,8025,'fpThCnt').value,5)
+  assert.equal(field(next,8031,'fpThCnt').value,7)
+  assert.equal(node(next,3002).will,31)
+  assert.equal(node(next,3002).nums[0].value,17)
+  assert.equal(files.load(original,next,prev),next)
+  field(legacy,9021,'fpGuardAddPct').key='nPillarBlock'
+  assert.throws(()=>files.load(original,legacy,prev),/不可修改/)
+  assert.throws(()=>files.load(original,{...legacy,version:'unknown'},prev),/版本/)
+})
+
 test('玩家文件只允许更改数值，原表、技能标识和作用对象不可改动',()=>{
   const file=structuredClone(original),rows=file.entries[0].growth
   rows[0].args[0].value=12

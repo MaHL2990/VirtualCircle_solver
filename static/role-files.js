@@ -43,6 +43,35 @@ const RoleFiles=(()=>{
     visit(original,input)
     return input
   }
-  return {freeze,fields,valid,check}
+  // Only accept a known previous schema. Compare against its own defaults
+  // before transferring edits, so unedited skills receive the balance update.
+  function load(original,input,legacy){
+    if(!legacy||input?.version!==legacy.version)return check(original,input)
+    const previous=structuredClone(original)
+    previous.version=legacy.version
+    previous.label=legacy.label
+    for(const e of previous.entries)for(const g of e.growth){
+      if(legacy.args[g.id])g.args=legacy.args[g.id]
+    }
+    if(!Array.isArray(input.entries))throw Error('角色文件结构不完整。')
+    const entries=input.entries.filter(e=>!legacy.excluded.includes(e?.role))
+    check(previous,{...input,entries})
+    const next=structuredClone(original)
+    for(const [i,e] of entries.entries())for(const [j,g] of e.growth.entries()){
+      const old=previous.entries[i].growth[j],dest=next.entries[i].growth[j]
+      dest.will=g.will
+      dest.interval=g.interval
+      g.nums.forEach((n,p)=>dest.nums[p].value=n.value)
+      for(const [p,a] of g.args.entries()){
+        if(a.value===old.args[p].value)continue
+        const current=dest.args.find(b=>b.key===a.key)
+        // Retired percentages and obsolete animation hit IDs have no safe
+        // numeric conversion. They remain in the untouched original save.
+        if(current)current.value=a.value
+      }
+    }
+    return check(original,next)
+  }
+  return {freeze,fields,valid,check,load}
 })()
 if(typeof module!=='undefined')module.exports=RoleFiles
