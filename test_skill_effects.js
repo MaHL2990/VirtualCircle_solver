@@ -51,7 +51,7 @@ test('24 种风格所有解锁节点有独立规则，核对等级、标记和�
       families.add(row.skill)
     }
   }
-  assert.deepEqual([entries.length,nodes.size,families.size,strategies.size,partial.size],[24,288,192,24,48])
+  assert.deepEqual([entries.length,nodes.size,families.size,strategies.size,partial.size],[24,288,192,24,50])
   assert.deepEqual(snapshot,entries)
 })
 
@@ -181,6 +181,76 @@ test('策略效果按互斥状态和等级结算，纸短情长降低消耗同�
   assert.equal(run(11033,{blackStone:8,whiteStone:3}).ready,true)
 })
 
+test('麂不择食按本人行动、在场目标饥饿与概率判定，连续格挡或闪避的频率待核',()=>{
+  for(const id of [10005,10011]){
+    const go=(hunger,attack=1,entry=actor(id))=>run(id,{hunger},{attack},{enemyCount:2},entry)
+    assert.equal(go(2).ready,false)
+    assert.equal(go(3,0).ready,false)
+    assert.equal(go(3).ready,true)
+    assert.match(go(3).text,/标称 50%.*追击吞吃/)
+    assert.equal(go(3).values.utility,.25)
+    assert.equal(go(5).values.utility,go(3).values.utility)
+    assert.equal(score(run(id,{hunger:3})),0)
+    assert.ok(run(id,{hunger:3,enemyCount:1}).values.output>0)
+    assert.equal(run(id,{hunger:3,enemyCount:3}).values.utility,.5/3)
+    assert.equal(run(id,{hunger:3,eatenEnemy:1}).ready,false)
+    const edited=structuredClone(actor(id))
+    edited.growth.find(g=>g.id===990000000+id).args.find(a=>a.key==='fpEatChance').value=.25
+    assert.equal(go(3,1,edited).values.utility,.125)
+  }
+  for(const id of [10007,10013]){
+    const row=run(id,{eatenEnemy:1})
+    assert.equal(row.partial,true)
+    assert.match(row.notes.join(''),/连续格挡.*未给出新数值/)
+    assert.equal(row.notes.join('').includes('闪避'),id===10013)
+  }
+})
+
+test('好大哥的属性增益最多两层，吞吃总次数和抗压耗尽反击分别判断',()=>{
+  for(const id of [10023,10029]){
+    const buff=eatenAllies=>run(id,{eatenAllies})
+    assert.match(buff(1).text,/最大抗压及全部对抗属性每层 \+25%/)
+    assert.match(buff(3).text,/2 层合计 \+50%/)
+    assert.equal(buff(0).values.output,0)
+    assert.equal(buff(1).values.output*2,buff(2).values.output)
+    assert.deepEqual(buff(2).values,buff(9).values)
+    assert.ok(buff(2).values.survival>0)
+  }
+  for(const id of [10027,10032]){
+    const spit=(lostRatio,carrying)=>run(id,{carrying,allyRemaining:400},{},{lostRatio})
+    assert.equal(spit(.99,1).ready,false)
+    assert.equal(spit(1,0).ready,false)
+    assert.equal(spit(1,1).ready,true)
+    assert.match(spit(1,1).text,/吐出队友释放反击，随后该队友登场/)
+    assert.ok(Math.abs(spit(1,1).values.survival-(id===10032 ? .2 : 0))<1e-10)
+  }
+  assert.equal(inputs(actor(10023),{will:60}).filter(f=>f.key==='eatenAllies').length,1)
+})
+
+test('换牙期仅使用当前等级的强化连携总倍率，保留牙仙分支',()=>{
+  for(const id of [7003,7009]){
+    const e=structuredClone(actor(id)),calc=()=>run(id,{fairy:1},{support:1},{},e)
+    const before=calc()
+    assert.match(before.text,/强化连携直伤 200%/)
+    assert.ok(Math.abs(before.values.output-.5*.5*(2/7))<1e-10)
+    assert.ok(Math.abs(before.values.survival-(id===7009 ? .05 : .025))<1e-10)
+    e.growth.find(g=>g.id===990000000+id).args.find(a=>a.key==='fpDashDamageRate').value=3
+    assert.match(calc().text,/强化连携直伤 300%/)
+    assert.ok(calc().values.output>before.values.output)
+  }
+})
+
+test('至高之塔开场与解锁带你菲后上限一致，独立统计全队两侧的破防次数',()=>{
+  const r={allyBreaks:2,enemyBreaks:3}
+  const rows=will=>evaluate(actor(9001),{will,resources:r,counts:{enemyGuardBreak:8}},context).rows
+  assert.equal(rows(1299).some(g=>g.name==='带你菲'),false)
+  const ready=rows(1300)
+  assert.match(ready.find(g=>g.name==='加油喵').text,/上限 250%.*我方每次被破防回复 20 点.*40 点/)
+  assert.match(ready.find(g=>g.name==='带你菲').text,/保持 250%.*敌方每次被破防回复 25 点.*75 点/)
+  assert.equal(run(9016,{enemyBreaks:0}).values.resource,0)
+  assert.ok(run(9001,r).values.resource>run(9001,{allyBreaks:0}).values.resource)
+})
+
 test('策略切换分支，位置或时机有冲突的机制只显示说明',()=>{
   for(const [id,won] of [[3020,'闪避'],[6040,'闪避']]){
     const row=run(id,{},{},{won})
@@ -189,7 +259,7 @@ test('策略切换分支，位置或时机有冲突的机制只显示说明',()=
     assert.match(row.text,/待核/)
   }
   const testBranch=(entry,g,won='',lost='')=>evaluate(actor(entry),
-    {will:3000,resources:{hunger:3},counts:{dodge:6}},
+    {will:3000,resources:{hunger:2},counts:{dodge:6}},
     {...context,won,lost}).rows.find(x=>x.skill===990000000+g)
   assert.ok(testBranch(5020,5001).values.survival>0)
   assert.equal(testBranch(5020,5001,'格挡').values.survival,0)

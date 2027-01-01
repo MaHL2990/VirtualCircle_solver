@@ -180,7 +180,7 @@ const Synergy=(()=>{
     7027:['soul','刃魂','fpSoulAtkThCnt','奥义后的追加攻击',7001],
     8025:['shine','队伍闪耀','fpThCnt','队友释放奥义时追加直伤'],
     9013:['spent','本回合已消耗行动值','fpAPReqCnt','解除封印后的终结攻击'],
-    10005:['hunger','敌方在场角色的饥饿','nEatTh','正常吞吃分支',10001],
+    10005:['hunger','敌方在场角色的饥饿','nEatTh','行动时追击吞吃',10001],
     11025:['blackStone','黑子','fpThCnt3','下次出手时的强化',11003,'>'],
     11013:['stones','黑白落子总数','fpThCnt2','首次达到数量时的连击'],
     13003:['misses','本人累计未命中次数','MissCount','联合攻击'],
@@ -191,7 +191,7 @@ const Synergy=(()=>{
     18023:['oath','信条','fpCostCnt','队友对抗失败后的追击',18002],
     18033:['spent','全队累计消耗行动值','fpActionTriggerCnt','后台追击判定']
   }
-  function resources(list,i,t,entry){
+  function resources(list,i,t,entry,state){
     const result=[]
     for(const g of list){
       const k=roleKey(g)
@@ -215,12 +215,16 @@ const Synergy=(()=>{
       const config=requirements[k]
       if(!config)continue
       const [key,label,param,event,token,op='≥']=config
-      const value=arg(g,param)
+      const strategyHit=k===10005&&state.lead===i&&state.lost==='会心'&&list.some(n=>roleKey(n)===10020)
+      const divisor=strategyHit?arg(g,'fpTacticThresholdDiv'):0
+      const value=divisor>0?Math.ceil(arg(g,param)/divisor):arg(g,param)
       if(!Number.isFinite(value))continue
       const limit=token?Math.max(...Object.values(index.tokens[token].states).map(a=>a.cap)):9999
       const required=op==='>'?Math.floor(value)+1:Math.ceil(value)
       const describe=n=>n>=required?'已过资源门槛':'还差 '+fmt(required-n)
       let rule=event+' · '+label+' '+op+' '+fmt(value)
+      if(strategyHit)rule='会心策略失利后改为直伤 · '+label+' ≥ '+fmt(value)
+      else if(k===10005)rule+=' · 单次概率 '+percent(arg(g,'fpEatChance'))
       if(k===11025)rule+=' · 单段基础伤害 '+percent(arg(g,'fpAoyiRate'))+'，额外黑子系数 '+percent(arg(g,'fpDmgPerBlack'))+'（新版本触发条件待核）'
       if(k===13027){
         const base=entry.growth.find(x=>x.skill===g.skill&&x.level===1)
@@ -358,7 +362,7 @@ const Synergy=(()=>{
       const without=apply(team,s.enemy,selected.filter(x=>x!==t),entries)
       return rows(entries,without,after).filter(x=>x.change)
     })
-    const needs=entries.flatMap((list,i)=>resources(list,i,team[i],styles[i]))
+    const needs=entries.flatMap((list,i)=>resources(list,i,team[i],styles[i],s))
     const related=entries.map(list=>list.map(g=>selected.flatMap(m=>{
       const reasons=links(g,m)
       return reasons.length?[{name:m.name,reasons}]:[]

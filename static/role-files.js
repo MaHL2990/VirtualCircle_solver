@@ -43,18 +43,21 @@ const RoleFiles=(()=>{
     visit(original,input)
     return input
   }
-  // Only accept a known previous schema. Compare against its own defaults
-  // before transferring edits, so unedited skills receive the balance update.
+  // 较新的存档优先。每版都以当前原表为底，独立还原该版的参数和默认值。
+  function versions(legacy){
+    return [legacy?.recent,legacy].filter(Boolean)
+  }
   function load(original,input,legacy){
-    if(!legacy||input?.version!==legacy.version)return check(original,input)
+    const source=versions(legacy).find(v=>v.version===input?.version)
+    if(!source)return check(original,input)
     const previous=structuredClone(original)
-    previous.version=legacy.version
-    previous.label=legacy.label
+    previous.version=source.version
+    previous.label=source.label
     for(const e of previous.entries)for(const g of e.growth){
-      if(legacy.args[g.id])g.args=legacy.args[g.id]
+      if(source.args[g.id])g.args=source.args[g.id]
     }
     if(!Array.isArray(input.entries))throw Error('角色文件结构不完整。')
-    const entries=input.entries.filter(e=>!legacy.excluded.includes(e?.role))
+    const entries=input.entries.filter(e=>!source.excluded.includes(e?.role))
     check(previous,{...input,entries})
     const next=structuredClone(original)
     for(const [i,e] of entries.entries())for(const [j,g] of e.growth.entries()){
@@ -72,6 +75,6 @@ const RoleFiles=(()=>{
     }
     return check(original,next)
   }
-  return {freeze,fields,valid,check,load}
+  return {freeze,fields,valid,check,versions,load}
 })()
 if(typeof module!=='undefined')module.exports=RoleFiles

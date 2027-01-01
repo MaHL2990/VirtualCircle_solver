@@ -45,7 +45,7 @@ def exercise(browser, url, shots=None):
     assert first.input_value() == "4" and not first.is_editable()
     assert page.locator("#labRoles button").count() == 12
     assert "伊万" not in page.inner_text("#labRoles")
-    assert "2026-12-29" in page.text_content("#labVersion")
+    assert page.text_content("#labVersion") == page.evaluate("RoleValues.label")
     screenshot("skills")
     page.locator("#labRoles button", has_text="雪糕").click()
     page.click('#labKinds [data-kind="ultimate"]')
@@ -248,28 +248,34 @@ def exercise(browser, url, shots=None):
     page.reload()
     page.wait_for_selector("#labEnabled")
     assert page.evaluate("d.strategy.lead===-1")
-    # A separate old player file may still be present under the previous key.
-    previous = page.evaluate("""()=>{
-      const legacy=RoleValuesLegacy,file=structuredClone(RoleValues)
-      file.label=legacy.label
-      file.version=legacy.version
-      for(const e of file.entries)for(const g of e.growth)if(legacy.args[g.id])g.args=legacy.args[g.id]
-      file.entries[0].growth[0].args[0].value=9
-      file.entries.push({role:90019001,style:1,growth:[]})
-      const raw=JSON.stringify({player:true,file,enabled:true,model:{snapshot:legacy.version}})
-      localStorage.setItem('xuhuan.experiment.v1.'+legacy.version,raw)
-      localStorage.removeItem('xuhuan.experiment.v1.'+RoleValues.version)
-      history.replaceState(null,'','#experiments')
-      return raw
-    }""")
+    # 先只有 12/24，再同时保留两版旧副本。保存新版本时两份旧记录都应保持原样。
+    previous = {}
+    for recent, stars in ((False, 9), (True, 11)):
+        key, raw = page.evaluate("""([recent,stars])=>{
+          const legacy=recent?RoleValuesLegacy.recent:RoleValuesLegacy,file=structuredClone(RoleValues)
+          file.label=legacy.label
+          file.version=legacy.version
+          for(const e of file.entries)for(const g of e.growth)if(legacy.args[g.id])g.args=legacy.args[g.id]
+          file.entries[0].growth[0].args[0].value=stars
+          if(!recent)file.entries.push({role:90019001,style:1,growth:[]})
+          const raw=JSON.stringify({player:true,file,enabled:true,model:{snapshot:legacy.version}})
+          const key='xuhuan.experiment.v1.'+legacy.version
+          localStorage.setItem(key,raw)
+          localStorage.removeItem('xuhuan.experiment.v1.'+RoleValues.version)
+          history.replaceState(null,'','#experiments')
+          return [key,raw]
+        }""", [recent, stars])
+        previous[key] = raw
+        page.reload()
+        page.wait_for_selector('#labPlayer[aria-pressed="true"]')
+        page.locator("#labRoles button", has_text="星瞳").click()
+        assert first.input_value() == str(stars) and not page.evaluate("Experiment.enabled()")
+        page.locator("#labRoles button", has_text="东爱璃").click()
+        assert page.get_by_label("璃之宝库+ · 格挡最高时共获得圣衣层数").input_value() == "3"
+        page.click("#labOriginal")
+        assert page.evaluate("old=>Object.entries(old).every(([k,v])=>localStorage.getItem(k)===v)", previous)
     page.reload()
-    page.wait_for_selector('#labPlayer[aria-pressed="true"]')
-    page.locator("#labRoles button", has_text="星瞳").click()
-    assert first.input_value() == "9" and not page.is_checked("#labEnabled")
-    page.locator("#labRoles button", has_text="东爱璃").click()
-    assert page.get_by_label("璃之宝库+ · 格挡最高时共获得圣衣层数").input_value() == "3"
-    page.click("#labOriginal")
-    assert page.evaluate("raw=>localStorage.getItem('xuhuan.experiment.v1.'+RoleValuesLegacy.version)===raw", previous)
+    page.wait_for_selector('#labOriginal[aria-pressed="true"]')
     page.click("#labBack")
     page.wait_for_selector("#workbench")
     page.evaluate("""()=>{

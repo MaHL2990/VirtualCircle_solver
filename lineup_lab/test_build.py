@@ -33,6 +33,10 @@ class SnapshotTest(unittest.TestCase):
                 values = {g["id"]: dict(g["args"]) for s in ui["entries"] for g in s["growth"] if g.get("skill")}
                 self.assertEqual(values[990011025]["fpAoyiRate"], 9.5)
                 self.assertEqual(values[990013027]["damage.900138024"], 2)
+                self.assertEqual(values[990007009]["fpDashDamageRate"], 2)
+                self.assertEqual(values[990009016], {"nEnemyBreakMana": 25})
+                self.assertEqual(values[990010005]["fpEatChance"], .5)
+                self.assertEqual(values[990010029]["nGainStackCap"], 2)
                 self.assertEqual([t["num"][0]["Value"] for t in ui["tokens"] if t["Type"] == 13001],
                                  [0.004, 0.004])
             with sqlite3.connect(first) as db:

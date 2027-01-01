@@ -107,7 +107,7 @@ def _move(x, path, special=False):
 
 def _member(x, path):
     _obj(x, {"name", "role", "style", "panel", "attack", "guard", "averagePP", "moves", "stats",
-             "support", "ultimate", "against", "effects", "share", "guardLock", "execute"}, path)
+             "support", "ultimate", "against", "effects", "share", "guardLock", "execute", "link"}, path)
     stats = {}
     for k, v in _obj(x.get("stats", {}), STATS, path+".stats").items():
         hi = 1 if k in {"161", "230", "260"} else 999999 if k in {"99", "162", "163"} else 100
@@ -126,6 +126,11 @@ def _member(x, path):
     for k in ("support", "ultimate"):
         if k in x:
             out[k] = _move(x[k], path+"."+k, True)
+    if "link" in x:
+        link = _obj(x["link"], {"maxRatio", "allyBreak", "enemyBreak"}, path+".link")
+        out["link"] = dict(maxRatio=_num(link.get("maxRatio"), .001, 100, path+".link.maxRatio"),
+                           allyBreak=_num(link.get("allyBreak", 0), 0, 99999, path+".link.allyBreak"),
+                           enemyBreak=_num(link.get("enemyBreak", 0), 0, 99999, path+".link.enemyBreak"))
     if "against" in x:
         out["against"] = [_num(v, -99999, 99999, path) for v in _arr(x["against"], 4, 4, path)]
     if "share" in x:

@@ -24,7 +24,7 @@ const SkillEffects=(()=>{
     4005:'换入攻击',4007:'Atk27',4013:'Atk22',4025:'Atk24',4027:'Atk12',4032:'换入攻击',
     5005:'PAtk13/14/31/32',5007:'Atk13',5013:'PAtk19',5025:'PAtk14',5033:'换入攻击',
     6003:'换入攻击',6005:'PAtk13',6007:'换入攻击',6017:'换入攻击',6027:'换入攻击',
-    7003:'换入攻击',7005:'PAtk13',7007:'换入攻击',7013:'换入攻击',7023:'Atk11',7033:'PAtk19',
+    7005:'PAtk13',7007:'换入攻击',7013:'换入攻击',7023:'Atk11',7033:'PAtk19',
     8005:'PAtk13',8007:'换入攻击',8025:'换入攻击',8027:'PAtk18',9035:'PAtk14',9015:'换入攻击',
     10003:'换入攻击',10007:'Atk10',10012:'PAtk15',11027:'换入攻击',11003:'Atk11',
     11007:'Atk12',11013:'Atk13+Atk14',12023:'时序13',12025:'PAtk32',12003:'Atk11',
@@ -65,11 +65,13 @@ const SkillEffects=(()=>{
     8001:[['cloth','现有圣衣',cap(8001)]],
     8005:[['clothSpent','已消耗圣衣']],
     8040:[['losses','累计对抗失利次数']],
+    9011:[['allyBreaks','我方全队被破防次数']],
     9015:[['unsealed','解除封印（1 是，0 否）',1]],
+    9026:[['enemyBreaks','敌方全队被破防次数']],
     9035:[['pillarTurns','菲柱喵行动结束次数']],
     9037:[['hitStreak','本人连续命中次数'],['streak','本人连续格挡次数']],
-    10007:[['eatenEnemy','已吞吃对手（1 是，0 否）',1]],
-    10025:[['eatenAllies','累计吞吃队友次数']],
+    10005:[['eatenEnemy','已吞吃对手（1 是，0 否）',1],['enemyCount','敌方剩余人数（0 未知）',3]],
+    10023:[['eatenAllies','累计吞吃队友次数']],
     10026:[['loyalty','本人义气',cap(10002)]],
     10027:[['carrying','已吞吃队友（1 是，0 否）',1],['allyRemaining','队友剩余抗压',1000000],['maxGuard','本人最大抗压',1000000]],
     10033:[['loyaltySum','双方义气合计',cap(10002)*2]],
@@ -97,6 +99,7 @@ const SkillEffects=(()=>{
         fields.push({key,label,limit,step})
       }
       if(code(g)===18013&&g.level>1)fields.push({key:'allyBlocks',label:'队友格挡次数',limit:9999,step:1})
+      if(code(g)===10023&&g.level>1)fields.push({key:'allyBroken',label:'1 号位队友被破防（1 是，0 否）',limit:1,step:1})
       if(code(g)===13007&&g.level>1)fields.push({key:'converted',label:'豹击率转为减伤（1 是，0 否）',limit:1,step:1})
     }
     return fields
@@ -167,8 +170,8 @@ const SkillEffects=(()=>{
       }
       // 未知倍率只计算一次有效攻击机会。替换协助按强化机会评价，避免把原有协助再算一次。
       function hit(n=1,multiplier=1,replace=false){
-        const rate=damage(base,k)
-        if(rate!=null)say('参考分段 '+p(rate))
+        const rate=k===7003?Math.max(0,v('fpDashDamageRate')):damage(base,k)
+        if(rate!=null)say((k===7003?'强化连携直伤 ':'参考分段 ')+p(rate))
         const gain=rate==null?0.18:scaled(rate*multiplier/5)*(replace?0.5:1)
         values.output+=gain*n
         if(rate==null||replace)say((replace?'强化机会 ':'攻击机会 ')+fmt(n))
@@ -181,6 +184,12 @@ const SkillEffects=(()=>{
       function ap(n){
         values.resource+=n/3
         say('行动值 +'+fmt(n))
+      }
+      function breakMana(side,count,points){
+        say(side+'每次被破防回复 '+points+' 点连携')
+        if(count!=null)say(fmt(count)+' 次可回复 '+fmt(count*points)+' 点（溢出前）')
+        else say('未填次数，按单次机会试算')
+        values.resource+=(count??1)*points/100
       }
       function stat(j,n){
         values[j===1||j===3?'survival':'output']+=n/Math.max(100,enemy[j^1])
@@ -627,8 +636,10 @@ const SkillEffects=(()=>{
           special('以格挡 '+fmt(a[1])+' 替代闪避对抗')
           values.utility+=scaled((a[1]-a[3])/Math.max(100,enemy[3]));break
         case 9011:
-          exact('闪避归零，连携上限 +'+v('fpMaxAddAmount')+'%，开场封印')
-          if(!has(9026))values.resource-=v('fpMaxAddAmount')/100
+          exact('闪避归零，连携上限 '+fmt(100+v('fpMaxAddAmount'))+'%，开场封印')
+          // 上限的负担单独归一化，避免截断时抹掉破防带来的回复。
+          values.resource-=scaled(v('fpMaxAddAmount')/100)
+          breakMana('我方',r.allyBreaks,v('nAllyBreakMana'))
           break
         case 9013:
           need(r.spent,v('fpAPReqCnt'),'当回合实耗行动值')
@@ -652,8 +663,9 @@ const SkillEffects=(()=>{
           break
         }
         case 9026:
-          exact('连携上限改为 +'+v('fpMaxAddAmount')+'%')
-          values.resource-=v('fpMaxAddAmount')/100;break
+          test(has(9011))
+          say('连携上限保持 '+fmt(100+get(9011,'fpMaxAddAmount'))+'%')
+          breakMana('敌方',r.enemyBreaks,v('nEnemyBreakMana'));break
         case 9030:strategy(true,['破招']);say('连携回复 '+p(v('fpGainRatio')));values.resource+=v('fpGainRatio');break
 
         // 折原露露
@@ -674,16 +686,23 @@ const SkillEffects=(()=>{
           position()
           need(r.hunger,threshold,'敌方在场角色饥饿')
           if(eatAsHit){special('策略替换为消耗饥饿直接攻击');hit();break}
-          special('吞吃敌方，每场限 '+v('nEatLimit')+' 次，单人改为额外伤害')
+          event('attack')
+          const q=chance(v('fpEatChance'))
+          special('本人行动时追击吞吃敌方，每场限 '+v('nEatLimit')+' 次，单人改为额外伤害')
           if(up)say('每层回收加攻 '+p(v('fpAtkAddStkRatio'))+'，会心、格挡 +'+v('fpGainPerCnt'))
-          if(ctx.enemyCount>1)values.utility+=v('nEatLimit')/ctx.enemyCount
+          test(v('nEatLimit')>(r.eatenEnemy??0),'剩余吞吃次数')
+          // 对方人数未知时，无法在单人伤害和多人控制间选取一项计分。
+          const enemies=r.enemyCount??ctx.enemyCount
+          if(enemies===1){say('仅余一人，按额外伤害机会试算');hit(q)}
+          else if(enemies>1){say('敌方剩余 '+enemies+' 人，按吞吃控制试算');values.utility+=q/enemies}
+          else say('敌方人数未知，暂不计分')
           break
         }
         case 10006:{
           const q=chance(v('fpProb'));heal(v('fpGuardHeal'),q);stack(10001,q*v('nTokenAdd'));break
         }
         case 10007:
-          test(r.eatenEnemy,'已吞吃敌人');say(up?'敌方格挡或闪避':'敌方格挡')
+          test(r.eatenEnemy,'已吞吃敌人');say(up?'敌方单次格挡或闪避':'敌方单次格挡')
           hit(chance(v('fpProb')));break
         case 10012:
           if(!up)test(r.eatenEnemy==null?null:!r.eatenEnemy,'未吞吃敌人')
@@ -699,13 +718,24 @@ const SkillEffects=(()=>{
           const n=clamp((c.support??1)*v('nGainCnt'),cap(10002))
           say('协助累计获得义气 '+n+' 层');stat(0,n*v('fpGainPerCnt'));break
         }
-        case 10023:
+        case 10023:{
           test(mates>0)
-          if(up&&r.allyBroken){say('队友破防分支');chance(v('fpProb'))}
-          else {event('support');check()}
-          special('吞吃队友，加攻参数 '+p(v('fpGainRatio')))
-          if(!(has(10040)&&lost==='破招'))values.utility+=v('fpGainRatio')*(up&&r.allyBroken?v('fpProb'):1)
+          const limit=Math.max(0,v('nGainStackCap')),rate=v('fpGainRatio')
+          const stacks=clamp(r.eatenAllies??1,limit)
+          let q=1
+          // 已填次数表示实际成功吞吃，不再按单次机会乘一次概率。
+          if(r.eatenAllies==null){
+            if(up&&r.allyBroken){say('队友破防分支');q=chance(v('fpProb'))}
+            else {event('support');check()}
+            if(has(10040)&&lost==='破招'){special('本轮吞吃改为恢复抗压');break}
+            say('按一次吞吃机会试算')
+          }
+          say('吞吃队友后攻击力、最大抗压及全部对抗属性每层 +'+p(rate)+'，最多 '+limit+' 层')
+          say(fmt(stacks)+' 层合计 +'+p(stacks*rate))
+          values.output+=stacks*rate*q
+          values.survival+=stacks*rate*q
           break
+        }
         case 10025:
           test(mates>0);need(r.eatenAllies,2,'累计吞吃队友')
           say('每场最多 '+v('fpUseCnt')+' 次，伤害分段待核')
@@ -714,7 +744,9 @@ const SkillEffects=(()=>{
           test(mates>0);perLayer(r.loyaltySum,get(10023,'fpHealPerCnt'),'双方义气回复队友抗压','survival');break
         case 10027:
           test(mates>0);test(r.carrying,'已吞吃队友')
-          special('破防吐出队友并退位'+(up?'，回复其剩余抗压的 '+p(v('fpAllyGuardHealRatio')):''))
+          test(lostRatio==null?null:lostRatio===1,'自身抗压为 0')
+          special('吐出队友释放反击，随后该队友登场'+(up?'，自身回复其剩余抗压的 '+p(v('fpAllyGuardHealRatio')):''))
+          hit()
           if(up&&r.allyRemaining!=null&&pressure>0)healRequest+=r.allyRemaining*v('fpAllyGuardHealRatio')/pressure
           break
         case 10026:

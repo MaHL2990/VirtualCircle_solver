@@ -122,6 +122,25 @@ test('每个风格均可初始化，20个风格取独立奥义分支，缺失伤
   assert.ok(build(prepare([])).notes.some(n=>n.includes('示例')))
 })
 
+test('至高之塔分别载入上限和双方破防回复，镜像更换角色后清除个人连携规则',()=>{
+  const p=prepare([unit(90009001,2,1299)])
+  const main=()=>build(p).config.teams.map(t=>t.members[0])
+  assert.deepEqual(main()[0].link,{maxRatio:2.5,allyBreak:20,enemyBreak:0})
+  p.game.people[0].will=1300
+  assert.deepEqual(main()[1].link,{maxRatio:2.5,allyBreak:20,enemyBreak:25})
+  p.file=structuredClone(file)
+  const skill=p.file.entries.flatMap(e=>e.growth).find(g=>g.id===990009016)
+  skill.args.find(a=>a.key==='nEnemyBreakMana').value=13
+  p.trial={mode:'partial',roleId:90007001,styleId:1}
+  const [me,other]=main()
+  assert.equal(me.link.enemyBreak,13)
+  assert.equal(other.link,undefined)
+  assert.equal(other.support.power,5)
+  assert.match(build(p).notes.join(''),/换牙期.*200%.*普通连携/)
+  p.game.people[0].styleId=1
+  assert.equal(main()[0].link,undefined)
+})
+
 test('意志加成按队友限制与星数取整，已解锁的闪避归零沿用协同页规则',()=>{
   const p=prepare([unit(90006001,2,30),unit(90009001,1,0)])
   p.plan={people:p.game.people.map((m,index)=>({index,values:m.base})),total:99}

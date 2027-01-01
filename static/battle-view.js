@@ -151,7 +151,7 @@ const BattleView=(()=>{
       el('p','比例填 0 到 1。PP 上限填 0 跟随补充值，奥义起始轮填 0 关闭奥义。'),
       el('h3','援助与换人'),
       group('btTwo',n('队员一回复系数','mana1'),n('队员二回复系数','mana2'),
-        n('援助值上限','manaMax',1000,1),n('援助倍率','supportPower',100)),
+        n('援助值基础上限','manaMax',1000,1),n('援助倍率','supportPower',100)),
       check('多段默认沿用判定',p,'reuse'),check('破防后换人',p,'swapOnBreak'),check('每轮轮换主战',p,'swapPerRound'))
   }
   function moveBox(move,label,extra=false){
@@ -184,6 +184,11 @@ const BattleView=(()=>{
       return field
     })
     info.append(fold('伤害修正',group('btTwo',...stats),el('p','填有效加成比例，例如 0.25 表示 25%。其他数值可在高级配置中修改。')))
+    if(person.link)info.append(fold('个人连携',group('btThree',
+      number('上限倍率',person.link,'maxRatio',100,.001),
+      number('己方破防回复',person.link,'allyBreak',99999),
+      number('对方破防回复',person.link,'enemyBreak',99999)),
+      el('p','上限倍率乘援助值基础上限。每名角色破防时，按对应点数回复本人的连携值。')))
     person.moves.forEach((move,k)=>info.append(moveBox(move,'招式 '+(k+1))))
     if(person.support)info.append(moveBox(person.support,'援助',true))
     if(person.ultimate)info.append(moveBox(person.ultimate,'奥义',true))
@@ -313,7 +318,12 @@ const BattleView=(()=>{
           .map(([k,v])=>group('',el('span',k),el('b',pair(v)))))
         if(e.active)stats.append(group('',el('span','当前主战'),
           el('b',e.active.map((idx,j)=>data.teams[j].members[idx].name).join(' / '))))
-        if(e.mana)e.mana.forEach((v,j)=>stats.append(group('',el('span',side(j)+'援助值 · 上限 '+format(data.params.manaMax)),el('b',v.map(format).join(' · ')))))
+        if(e.mana)e.mana.forEach((v,j)=>{
+          const caps=e.manaMax?.[j]
+          const label=caps?'援助值 / 个人上限':'援助值 · 上限 '+format(data.params.manaMax)
+          const amounts=v.map((n,k)=>caps?format(n)+'/'+format(caps[k]):format(n))
+          stats.append(group('',el('span',side(j)+label),el('b',amounts.join(' · '))))
+        })
         if(e.kind==='命中'&&e.hit){
           const route=e.reused?'沿用判定':e.rolls.length?'重新抽取':'指定结果'
           const detail=[['第 '+e.hit+' 段 · '+route,e.result],['伤害公式值',format(e.formula)],

@@ -32,6 +32,19 @@ test('使用已解锁的最高等级。只在指定站位响应格挡、破防�
   assert.ok(!pick([unit(6,2),a,c],'光速逃跑+'))
 })
 
+test('新版吞吃、冲刺直伤和双方破防的组队提示随参数与意志解锁',()=>{
+  const a=unit(10),b=unit(7),c=unit(9,2,1300)
+  const needs=analyze([a,b,c]).needs
+  const reason=(i,event)=>needs.find(n=>n.unit===i&&n.event===event).reason
+  assert.match(reason(0,'attack'),/3 层.*50%/)
+  assert.match(reason(1,'support'),/200%/)
+  assert.match(reason(2,'guardBreak'),/我方.*20 点/)
+  assert.match(reason(2,'enemyGuardBreak'),/敌方.*25 点/)
+  const ally=analyze([b,unit(10,2),c])
+  assert.ok(ally.risks.some(s=>s.includes('自身抗压为 0')&&s.includes('反击')))
+  assert.match(ally.links.find(l=>l.family===10023).reason,/25%.*2 层/)
+})
+
 test('格挡回连携区分等级、受益者及参数，至高之塔通过技能族识别',()=>{
   const low=unit(8,1,389),high=unit(8,1,390),chaser=unit(6),tower=unit(9,2)
   assert.ok(!pick([low,chaser,tower],'圣衣闪耀'))

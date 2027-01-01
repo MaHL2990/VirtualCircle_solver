@@ -356,8 +356,14 @@ const Experiment=(()=>{
   function init(){
     try{
       stored=localStorage.getItem(key)
-      const upgrading=stored===null&&legacy
-      const saved=JSON.parse(upgrading?localStorage.getItem(prefix+legacy.version):stored)
+      // stored 只记录当前版本，用于保存时核对另一页面是否已写入。
+      let raw=stored
+      if(raw===null)for(const {version} of RoleFiles.versions(legacy)){
+        raw=localStorage.getItem(prefix+version)
+        if(raw!==null)break
+      }
+      const upgrading=stored===null&&raw!==null
+      const saved=JSON.parse(raw)
       if(saved){
         settings.trial=LineupRank.options(saved.trial)
         if(saved.file)settings.file=RoleFiles.load(original,saved.file,legacy)

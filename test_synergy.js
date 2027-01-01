@@ -71,6 +71,17 @@ test('资源未知时不假定拥有，按技能等级读取数量门槛，严�
   Object.assign(t,{role:90012001,resources:{sleep:4}})
   assert.equal(run(s).needs[0].result,'提高 8 个百分点')
 })
+test('折原露露的普通追击和会心失利的替代直伤分别显示当前门槛',()=>{
+  const s=scenario()
+  Object.assign(s.team[0],{role:90010001,style:1,will:3000,resources:{hunger:2}})
+  s.lead=0
+  const hunger=()=>run(s).needs.find(n=>n.key==='hunger')
+  assert.match(hunger().rule,/行动时追击吞吃.*≥ 3.*50%/)
+  assert.equal(hunger().result,'还差 1')
+  s.lost='会心'
+  assert.match(hunger().rule,/改为直伤.*≥ 2/)
+  assert.equal(hunger().result,'已过资源门槛')
+})
 test('东爱璃的圣衣取互斥层数，王道读取队伍闪耀',()=>{
   const s=scenario(),t=s.team[0]
   Object.assign(t,{role:90008001,style:1,will:240})

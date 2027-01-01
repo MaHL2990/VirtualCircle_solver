@@ -58,6 +58,8 @@ AFFECTED = {
     "会心": {4006, 6016, 7020, 7032, 10001, 10011, 11021, 18021, 18026},
     "闪避": {3001, 4006, 6001, 6021, 6026, 7020, 7032, 9001, 9021},
 }
+for affected in AFFECTED.values():
+    affected.update((10023, 10029))
 
 # These are references to RoleValues arguments, never hardcoded percentages.
 # A skill can have multiple probability branches, including disabled branches.
@@ -65,14 +67,14 @@ PROBABILITIES = set("""
 fpBaseCounterRate fpExtraCounterRate fpDmgTeamChance fpTriggerChance fpExtraTriggerRate
 fpRefundChance fpFollowupChance fpBaseTriggerRate fpCounterChance RandRate ExtraAoyiRate
 fpDashChance fpSoulCtrChance fpExtraGainChance fpExitChance fpEnemyCtrChance
-fpEnemyFUpChance fpProb fpChRat1 fpChRat2 fpChRat3 fpChRat4 fpChRat5 fpChRat6
+fpEnemyFUpChance fpProb fpEatChance fpChRat1 fpChRat2 fpChRat3 fpChRat4 fpChRat5 fpChRat6
 fpAssistChance fpBaseFollowupChance fpAtkSelfChRat Prob fpRat fpRat1 fpRat2 fpRat3
 """.split())
 LIMITS = set("""
 maxCharge nWinLimit fpBlackStarCostLimit fpMaxRedMaxRatio fpMaxRedMaxAmount fpMaxReductionCap
 fpManaMaxRatio fpManaMaxRedRatio MaxHurt nBattleTriggerLimitCnt nSwapTriggerLimitCnt nLinkLimit
 nTriggerLimit nBattleTriggerLimit fpMaxHealRatio fpExtraAtkLimitCnt fpDmgAddLimit fpGuardAddMaxRatio
-fpMaxAddAmount fpBlockChanceCap fpFollowupChanceCap nEatLimit nRoundLimit nBackupTriggerLimitCnt
+fpMaxAddAmount fpBlockChanceCap fpFollowupChanceCap nEatLimit nGainStackCap nRoundLimit nBackupTriggerLimitCnt
 """.split())
 THRESHOLDS = set("""
 fpThCnt nThCnt nHitCnt fpTriggerCnt fpBlkStarExtThCnt fpGuardLossTrgRat fpSecondThCnt
@@ -90,6 +92,12 @@ costCharge fpHolyClothUseCnt fpHpCostSelfRat fpUseCnt nCounterCostCharge nUltima
 fpThCntGrd1 fpThCntGrd2
 """.split())
 PARAMETERS = dict(probabilities=PROBABILITIES, limits=LIMITS, thresholds=THRESHOLDS, costs=COSTS)
+
+# New notice parameters are not variables in the original 12/24 graph.
+NOTICE_PARAMS = {
+    10005: {"fpEatChance"}, 10011: {"fpEatChance"},
+    10023: {"nGainStackCap"}, 10029: {"nGainStackCap"},
+}
 
 # These graph variables are present at both ranks, but SwitchByBuffLevel
 # excludes them at the listed unlock. Keep the original graph evidence below.
@@ -190,7 +198,7 @@ def describe(row, unlock, rule, source, tokens, style_tokens):
                                  ("strategies", STRATEGIES), ("affected", AFFECTED))}
     # Exclude stale, unreferenced declarations, e.g. unused probability and
     # charge fields in another level's graph. Charge is built into the passive.
-    wired = set(source["variables"]) | {"costCharge", "maxCharge"}
+    wired = set(source["variables"]) | {"costCharge", "maxCharge"} | NOTICE_PARAMS.get(suffix, set())
     active = wired - INACTIVE.get(suffix, set())
     keys = [a["key"] for a in unlock["args"] if a["key"] in active]
     args = {name: [k for k in keys if k in group] for name, group in PARAMETERS.items()}
@@ -207,6 +215,9 @@ def describe(row, unlock, rule, source, tokens, style_tokens):
         reasons.append("本级缺少说明，按同技能和参数差异归类")
     if suffix in REVIEW:
         reasons.append("技能说明和配置的门槛或倍率需实战核对")
+    if suffix in (10007, 10013):
+        events = "格挡或连续闪避" if suffix == 10013 else "格挡"
+        reasons.append(f"连续{events}后的追击频率已调整，公告未给出新数值，仅试算单次机会")
     if not args["probabilities"] and any("概率" in x for x in rule["effects"]):
         reasons.append("未能从效果图确认概率参数")
     # Events are labels, not a boolean expression. The condition clauses

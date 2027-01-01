@@ -371,10 +371,11 @@ def export(db, master, *, history=None):
     if meta["version"] == balance.BASE_SNAPSHOT:
         if hashlib.sha256(compact(entries).encode()).hexdigest() != balance.BASE_VERSION:
             raise ValueError("公告对应的旧版数值已变化，请先复核角色和伤害定义。")
-        prior_args = balance.apply_notices(entries)
+        recent = {}
+        prior_args = balance.apply_notices(entries, recent=recent)
         if history is not None:
             history.update(version=balance.BASE_VERSION, label=label, args=prior_args,
-                           excluded=sorted(balance.UNAVAILABLE))
+                           excluded=sorted(balance.UNAVAILABLE), recent=recent)
         label = balance.LABEL
     entries = [e for e in entries if e["role"] not in balance.UNAVAILABLE]
     if not entries:

@@ -109,6 +109,11 @@ const TrioLinks=(()=>{
       want(b.get(13021),'break',2,'破招可积攒本人豹复心','fpGainCnt')
       if(b.has(12006)&&!best(2))risks.push(name+'的会心未达全队最高，'+show(b.get(12006))+'暂时不能增加恶魔获取量。')
       if(b.has(9011)&&!b.has(9015))risks.push(name+show(b.get(9011))+'会封印技能，尚未解锁靠连携解封的奥义。')
+      const cheer=b.get(9011),carry=b.get(9026),eatEnemy=b.get(10005)
+      if(cheer)want(cheer,'guardBreak',2,'我方每次被破防回复 '+arg(cheer,'nAllyBreakMana')+' 点连携','nAllyBreakMana')
+      if(carry)want(carry,'enemyGuardBreak',2,'敌方每次破防回复 '+arg(carry,'nEnemyBreakMana')+' 点连携','nEnemyBreakMana')
+      if(eatEnemy)want(eatEnemy,'attack',i?1:2,'行动时敌方在场角色饥饿至少 '+arg(eatEnemy,'nEatTh')+' 层，有 '+
+        pct(arg(eatEnemy,'fpEatChance'))+' 概率追击吞吃','fpEatChance')
       if(b.has(9015))want(b.get(9013),'pp',2,'解除封印后，单回合消耗行动值达标可终结')
       if(!i)continue
       // 只取一种追击机会。强化、替换该次协助的分支不再各计一条。
@@ -128,7 +133,7 @@ const TrioLinks=(()=>{
       chase(5023,'拳势达到 '+arg(b.get(5023),'ChargeNeed')+' 层后可用直伤替换追击协助')
       chase(6003,'追击协助命中且破招不低于敌方闪避时可追加协助')
       chase(6001,'追击协助命中可获得宇宙','nGainCnt')
-      chase(7003,'追击协助有机会触发冲刺直伤','fpDashChance')
+      if(b.has(7003))chase(7003,'追击协助有机会触发攻击力 '+pct(arg(b.get(7003),'fpDashDamageRate'))+' 的冲刺直伤','fpDashChance')
       chase(12023,'追击协助有机会强化为直伤并施加睡意','fpRat')
       chase(12021,'追击协助命中可施加睡意','nTokenAddTarget')
       chase(13023,'追击有机会强化，命中可夺取豹复心','fpProb')
@@ -285,10 +290,11 @@ const TrioLinks=(()=>{
       if(i&&eat){
         const high=best(0),save=up(eat)&&enabled(eat,'fpProb')
         if(high||save){
-          link(lead,u,eat,'队友吞吃',high&&f(10033)?2:1,'可吞吃队友强化自己。'+
+          link(lead,u,eat,'队友吞吃',high&&f(10033)?2:1,'吞吃队友后自身攻击、最大抗压和全部对抗属性每层 +'+
+            pct(arg(eat,'fpGainRatio'))+'，最多 '+arg(eat,'nGainStackCap')+' 层。'+
             (high&&f(10033)?'被吞者仍有抗压时，'+show(f(10033))+'可按双方义气恢复其抗压。':''),
             [high?'协助时自身破招全队最高且有可吞吃队友':'',save?'一号位队友破防时概率触发':''].filter(Boolean).join('，或'))
-          risks.push(name+show(eat)+'会暂时移走队友，可能中断其驻场或协助效果。'+(f(10027)?'自身破防时可用'+show(f(10027))+'吐出队友。':''))
+          risks.push(name+show(eat)+'会暂时移走队友，可能中断其驻场或协助效果。'+(f(10027)?'自身抗压为 0 时，'+show(f(10027))+'吐出队友释放反击，随后该队友登场。':''))
         }
         if(!high)risks.push(name+'的破招未达全队最高，'+show(eat)+'的协助吞吃分支暂时不成立。')
       }

@@ -4,6 +4,7 @@ import json
 import unittest
 
 from lineup_lab.battle_config import validate
+from lineup_lab.battle_match import Match
 from lineup_lab.battle_scenes import NAMES
 from lineup_lab.battle_sim import demo_config, process, simulate
 
@@ -142,6 +143,57 @@ class DynamicTests(unittest.TestCase):
         self.assertEqual(len(events(replay, "连携")), 2)
         self.assertEqual(len(events(replay, "出招")), 4)
         self.assertEqual(replay["rounds"][0]["points"], [110, 0])
+
+    def test_link_breaks_follow_members_on_both_sides_and_after_swaps(self):
+        for main, team, bonus in ((self.me, self.left, 25), (self.other, self.right, 0)):
+            main["moves"][0].update(cost=100, mana=0)
+            team["members"].append(dict(deepcopy(main), name=main["name"]+"援",
+                                        link=dict(maxRatio=2.5, allyBreak=20, enemyBreak=bonus)))
+            main["guard"] = 60
+        for reverse in (False, True):
+            match = Match(validate(self.cfg), dict(id="test", enemy=None), 73, True, [0], reverse=reverse)
+            replay = match.run()
+            own = events(replay, "连携回复", int(reverse))
+            other = events(replay, "连携回复", 1-int(reverse))
+            self.assertEqual([e["value"] for e in own], [20, 25] if reverse else [25, 20])
+            self.assertEqual([e["value"] for e in other], [20])
+            final = replay["events"][-1]
+            self.assertEqual(final["manaMax"], [[100, 40], [100, 40]])
+            self.assertEqual(final["mana"][int(reverse)], [45, 0])
+            self.assertEqual(final["mana"][1-int(reverse)], [20, 0])
+
+    def test_link_counts_shared_guard_breaks_once_and_reports_actual_gain(self):
+        self.me["link"] = dict(maxRatio=2.5, enemyBreak=25)
+        self.me["effects"] = [dict(when="轮初", stat="mana", value=60)]
+        self.other["guard"] = 40
+        self.right["members"].append(dict(deepcopy(self.other), name="丙", share=1))
+        replay = self.play()
+        gains = events(replay, "连携回复")
+        self.assertEqual([(e["target"], e["value"]) for e in gains], [("乙", 25), ("丙", 15)])
+        self.assertEqual(gains[-1]["mana"][0], [100])
+
+    def test_link_uses_personal_cap_for_traits_charge_and_support(self):
+        self.move["mana"] = 1
+        self.left["members"].append(dict(deepcopy(self.me), name="丙", link=dict(maxRatio=2.5),
+                                         effects=[dict(when="轮初", stat="mana", value=40)]))
+        self.left["traits"] = [dict(name="贴贴", strategy="格挡", event="round", stat="连携",
+                                    side="ally", op="recoverRatio", amount=.25, winAmount=.25)]
+        replay = self.play()
+        self.assertEqual(events(replay, "特性")[0]["mana"][0], [0, 65])
+        self.assertEqual([e["mana"][0][1] for e in events(replay, "收招")], [77.5, 90, 100, 0, 12.5])
+        self.assertEqual(len(events(replay, "连携")), 1)
+
+    def test_optional_link_validation(self):
+        self.assertNotIn("link", validate(self.cfg)["teams"][0]["members"][0])
+        self.assertNotIn("manaMax", self.play()["events"][0])
+        for invalid in (None, {}, {"maxRatio": 0}, {"maxRatio": True}, {"maxRatio": 101},
+                        {"maxRatio": 1, "allyBreak": -1}, {"maxRatio": 1, "enemyBreak": float("nan")},
+                        {"maxRatio": 1, "typo": 3}):
+            self.me["link"] = invalid
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "link"):
+                validate(self.cfg)
+        self.me["link"] = dict(maxRatio=2.5, allyBreak=20)
+        self.assertEqual(validate(self.cfg), validate(validate(self.cfg)))
 
     def test_all_scenes_and_temporal_consistency(self):
         for scene in (*NAMES, -1, 0):

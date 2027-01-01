@@ -86,7 +86,7 @@ class ExperimentCatalog(unittest.TestCase):
         self.assertEqual(len(self.entries), 24)
         self.assertEqual(len(self.by_id), 480)
         self.assertFalse(any(e["role"] in balance.UNAVAILABLE for e in self.entries))
-        self.assertIn("2026-12-29", self.catalog["label"])
+        self.assertEqual(balance.LABEL, self.catalog["label"])
 
         def args(i):
             return {a["key"]: a["value"] for a in self.by_id[990000000+i]["args"]}
@@ -123,6 +123,29 @@ class ExperimentCatalog(unittest.TestCase):
         for i, ap in ((9005, 1), (9011, 2)):
             self.assertEqual((args(i)["fpAtkAddStkRatio"], args(i)["fpBaseHealRatio"]), (0.3, 0.3))
             self.assertEqual(args(i)["fpGainCnt"], ap)
+
+    def test_action_pursuit_stack_cap_enhanced_support_and_breaks(self):
+        def args(i):
+            return {a["key"]: a["value"] for a in self.by_id[990000000+i]["args"]}
+
+        for i in (10005, 10011):
+            self.assertEqual((args(i)["nEatTh"], args(i)["fpEatChance"], args(i)["nEatLimit"]), (3, .5, 1))
+        for i, trigger in ((10023, 3), (10029, 2)):
+            self.assertEqual((args(i)["fpGainRatio"], args(i)["nGainStackCap"]), (.25, 2))
+            self.assertEqual(args(i)["intTriggerCnt"], trigger)
+        for i in (7003, 7009):
+            self.assertEqual((args(i)["fpDashDamageRate"], args(i)["fpManaBasePct"]), (2, 200))
+            self.assertFalse(any(k.startswith("damage.") for k in args(i)))
+        self.assertEqual((args(9001)["fpMaxAddAmount"], args(9001)["nAllyBreakMana"]), (150, 20))
+        self.assertEqual(args(9016), {"nEnemyBreakMana": 25})
+
+    def test_previous_catalog_is_reproducible(self):
+        old = read_constant(exp.OUTPUT, "RoleValuesLegacy")["recent"]
+        entries = json.loads(exp.compact(self.entries))
+        for e in entries:
+            for g in e["growth"]:
+                g["args"] = old["args"].get(str(g["id"]), g["args"])
+        self.assertEqual(hashlib.sha256(exp.compact(entries).encode()).hexdigest(), old["version"])
 
     def test_unsupported_parameters_fail_closed(self):
         sample = dict(id=1, graph_id=dict(args=[{"$type": "future.BVector", "value": [1, 2]}]))

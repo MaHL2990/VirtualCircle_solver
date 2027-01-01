@@ -20,15 +20,22 @@ def _fixed(value):
 
 
 class Fighter:
-    def __init__(self, data, index, override):
+    def __init__(self, data, index, override, mana_max):
         self.data = data
         self.name, self.index = data["name"], index
         self.guard, self.mana, self.debt = data["guard"], 0, 0
+        self.link = data.get("link", {})
+        self.mana_max = mana_max * self.link.get("maxRatio", 1)
         self.panel = override if override is not None else data["panel"]
         self.base = {**BASE, **{int(k): v for k, v in data["stats"].items()}}
         self.last, self.modifiers = {}, []
         self.passive = {}
         self.counts = [0] * len(data["effects"])
+
+    def add_mana(self, amount):
+        before = self.mana
+        self.mana = _clamp(before + amount, self.mana_max)
+        return self.mana - before
 
     def adjusted(self, key, value):
         return value + self.passive.get(key, 0) + sum(amount for k, amount, _ in self.modifiers if k == key)
@@ -61,10 +68,10 @@ class Fighter:
 
 
 class Team:
-    def __init__(self, data, override=None):
+    def __init__(self, data, mana_max, override=None):
         self.data = data
         self.hp = data["hp"]
-        self.units = [Fighter(v, i, override) for i, v in enumerate(data["members"])]
+        self.units = [Fighter(v, i, override, mana_max) for i, v in enumerate(data["members"])]
         self.budget = action.Budget(0, 0, self.main.data["averagePP"])
         self.pp_max = 100
         self.spent, self.once = {}, set()
@@ -88,10 +95,12 @@ class Match:
     def __init__(self, config, scenario, seed, trace, work, reverse=False):
         self.config, self.params = config, config["params"]
         self.seed, self.scenario, self.trace = seed, scenario, trace
-        self.teams = [Team(config["teams"][0]), Team(config["teams"][1], scenario["enemy"])]
+        mana_max = self.params["manaMax"]
+        self.teams = [Team(config["teams"][0], mana_max), Team(config["teams"][1], mana_max, scenario["enemy"])]
         # 在绑定敌方四维之后交换实际队伍位置，首个候选和同分规则均跟随位置。
         if reverse:
             self.teams.reverse()
+        self.link_users = [(i, u) for i, team in enumerate(self.teams) for u in team.units if u.link]
         self.round, self.turn = 0, 0
         self.round_wins = [0, 0]
         self.events, self.rounds = [], []
@@ -113,6 +122,8 @@ class Match:
             return
         if len(self.events) >= 5000:
             raise ValueError("战报超过 5000 条，请减少轮次、段数或触发次数")
+        if self.link_users:
+            detail["manaMax"] = [[u.mana_max for u in t.units] for t in self.teams]
         self.events.append(dict(seq=len(self.events)+1, round=self.round, turn=self.turn,
                                 kind=kind, team=team, text=text, hp=self.hp,
                                 guard=[t.main.guard for t in self.teams],
@@ -152,7 +163,7 @@ class Match:
                     else:
                         unit.guard = max(0, unit.guard+value)
                 elif field == "mana":
-                    unit.mana = _clamp(unit.mana + value, self.params["manaMax"])
+                    unit.add_mana(value)
                 elif field == "pp":
                     limit = self.params["ppCap"] or team.pp_max
                     team.budget = replace(team.budget, pp=_clamp(team.budget.pp+value, limit))
@@ -222,7 +233,7 @@ class Match:
                 if not targets:
                     continue
                 for u in targets:
-                    u.mana = _clamp(u.mana+amount*self.params["manaMax"], self.params["manaMax"])
+                    u.add_mana(amount * u.mana_max)
             elif stat == "抗压" and actor.data["guard"]:
                 amount = self.heal_guard(i, actor, _fixed(actor.data["guard"]*min(1, amount))) / actor.data["guard"]
             elif stat == "会心伤害" and event == "support":
@@ -319,7 +330,18 @@ class Match:
         for idx, ally in enumerate(team.units[1:]):
             base = move["mana"] * move["cost"] * ally.stats()[89]
             gain = _fixed(base*self.params["mana"+str(idx+1)] + extra[idx])
-            ally.mana = _clamp(ally.mana + gain, self.params["manaMax"])
+            ally.add_mana(gain)
+
+    def break_recovery(self, side, broken):
+        """每名抗压耗尽的成员各触发一次。回复为固定点数，不受个人上限倍率加成。"""
+        for i, unit in self.link_users:
+            points = unit.link["allyBreak" if i == side else "enemyBreak"]
+            if points:
+                gain = unit.add_mana(points)
+                source = "己方" if i == side else "对方"
+                self.record("连携回复", i, f"{source}{broken.name}破防，{unit.name} 连携 +{gain:g}"
+                            f"（{unit.mana:g}/{unit.mana_max:g}）", actor=unit.name, actorId=unit.index,
+                            target=broken.name, stat="mana", value=gain)
 
     def deal(self, i, actor, move, result, num, stats, target, draws, reused):
         rival, ally = self.teams[1-i], self.teams[i]
@@ -336,10 +358,12 @@ class Match:
                                  shares=[u.recipient() for u in others], hp_reserve=rival.data["hpLock"],
                                  execute=(rival.data["hp"], *execute) if execute else None)
         rival.hp = loss["remaining_hp"]
-        before = target.guard
+        depleted = []
         for recipient, paid in zip([target, *others], loss["guard_loss"]):
+            if recipient.guard > 0 and paid >= recipient.guard:
+                depleted.append(recipient)
             recipient.guard = max(0, recipient.guard-paid)
-        broken = before > 0 and target.guard == 0
+        broken = target in depleted
         # 触发一条攻击后事件的粒度可单独指定。破防和伤害按实际资源变化另发。
         post = not reused or move.get("postPerHit", False)
         if post:
@@ -377,8 +401,10 @@ class Match:
             self.record("破防", 1-i, f"{target.name} 抗压耗尽")
             self.trigger("破防", 1-i, target)
             self.traits("enemyGuardBreak", i, actor)
-            if self.params["swapOnBreak"] and target.guard == 0:
-                self.swap(1-i, True)
+        for recipient in depleted:
+            self.break_recovery(1-i, recipient)
+        if broken and self.params["swapOnBreak"] and target.guard == 0:
+            self.swap(1-i, True)
 
     def attack(self, i, actor, move, kind):
         team = self.teams[i]
@@ -454,7 +480,7 @@ class Match:
         if ultimate and team.main.data.get("ultimate"):
             pending.append((team.main, team.main.data["ultimate"], "奥义"))
         for u in team.units[1:]:
-            ready = u.mana >= self.params["manaMax"]
+            ready = u.mana >= u.mana_max
             if action.can_support(team.budget, other.budget, in_battle=not self.stopped,
                                   active_assistant_full=ready, remaining_rounds=self.config["rounds"]-self.round):
                 move = u.data.get("support")

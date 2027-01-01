@@ -66,6 +66,14 @@ def exercise(browser, base, shots):
     assert page.input_value("#battleHp0") == "1000"
     upload(result)
     assert json.loads(page.input_value("#battleJSON"))["seed"] == result["config"]["seed"]
+    tower = demo_config()
+    tower["teams"][0]["members"][1]["link"] = dict(maxRatio=2.5, allyBreak=20, enemyBreak=25)
+    tower["teams"][1]["members"][0]["guard"] = 1
+    upload(tower)
+    assert page.get_by_label("上限倍率", exact=True).input_value() == "2.5"
+    replay = run()["result"]["replay"]
+    assert replay["events"][0]["manaMax"][0][1] == 100
+    assert any(e["kind"] == "连携回复" and e["value"] == 25 for e in replay["events"])
     upload(demo_config())
     sample = run()
     assert len(sample["result"]["replay"]["rounds"]) == 3

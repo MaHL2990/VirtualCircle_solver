@@ -55,9 +55,10 @@ class SkillIndexTest(unittest.TestCase):
                 row = self.items[g["id"]]
                 args = {a["key"] for a in g["args"] if not a.get("damage")}
                 graph = set(row["source"]["variables"])
+                notice = sy.NOTICE_PARAMS.get(g["id"]-sy.OFFSET, set())
                 for field in sy.PARAMETERS:
                     self.assertLessEqual(set(row[field]), args)
-                    self.assertLessEqual(set(row[field]), graph | {"maxCharge", "costCharge"})
+                    self.assertLessEqual(set(row[field]), graph | notice | {"maxCharge", "costCharge"})
                 for field in ("attributes", "enemyAttributes", "affected", "strategies"):
                     self.assertLessEqual(set(row[field]), set(sy.STATS))
                 for key in row["tokenIds"]:
@@ -86,6 +87,20 @@ class SkillIndexTest(unittest.TestCase):
         # These graph IDs are deliberately crossed in the published snapshot.
         self.assertEqual(self.items[990010026]["source"]["graph"], 990010033)
         self.assertEqual(self.items[990010033]["source"]["graph"], 990010026)
+
+    def test_notice_conditions_and_sources(self):
+        for i in (990010005, 990010011):
+            self.assertIn("出手", self.items[i]["events"])
+            self.assertEqual(self.items[i]["probabilities"], ["fpEatChance"])
+            self.assertNotIn("fpEatChance", self.items[i]["source"]["variables"])
+        for i in (990010023, 990010029):
+            self.assertIn("nGainStackCap", self.items[i]["limits"])
+            self.assertEqual(set(self.items[i]["affected"]), set(sy.STATS))
+        for i in (990010027, 990010032):
+            self.assertEqual(self.items[i]["events"], ["抗压耗尽"])
+            self.assertEqual(self.items[i]["effects"][:3], ["吐出队友", "释放反击", "该队友登场"])
+        self.assertEqual(self.items[990009016]["limits"], [])
+        self.assertEqual(self.items[990009016]["events"], ["破防"])
 
     def test_style_specific_resources_and_caps(self):
         self.assertEqual(self.items[990011001]["tokenIds"], [11001, 11002])

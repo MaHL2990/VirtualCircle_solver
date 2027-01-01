@@ -77,6 +77,24 @@ const BattleInput=(()=>{
     member.averagePP=avg
     member.moves=[move(id?'普攻 · '+id:'示例普攻',power,1,cost,.25)]
     if(support)member.support=move('连携 · '+support,5)
+    // 已知对手可能刚替换了镜像角色。每次按实际风格和意志重建个人连携规则。
+    delete member.link
+    const active=entry?syn.skills(entry,will):[]
+    const skill=k=>active.find(g=>g.skill===990000000+k)
+    const arg=(g,key)=>g.args.find(a=>a.key===key)?.value
+    const cheer=skill(9011),carry=skill(9026)
+    if(cheer){
+      const maxRatio=clean(1+arg(cheer,'fpMaxAddAmount')/100)
+      const allyBreak=arg(cheer,'nAllyBreakMana'),enemyBreak=carry?arg(carry,'nEnemyBreakMana'):0
+      if(maxRatio>=.001&&maxRatio<=100&&[allyBreak,enemyBreak].every(x=>x>=0&&x<=99999)){
+        member.link={maxRatio,allyBreak,enemyBreak}
+        notes.add('「加油喵」连携上限为基础值的 '+syn.percent(maxRatio)+'，我方每次被破防回复 '+allyBreak+
+          ' 点'+(carry?'，「带你菲」在敌方每次破防时另回复 '+enemyBreak+' 点':'')+'。')
+      }else notes.add('塔菲连携参数越界，未套用个人上限及破防回复。')
+    }
+    if(skill(7003))notes.add('「换牙期」强化连携直伤为攻击力的 '+syn.percent(arg(skill(7003),'fpDashDamageRate'))+
+      '，当前战报只模拟普通连携。')
+    if(skill(10005)||skill(10023))notes.add('折原露露的吞吃、追击和队友登场条件可在协同评价中试算，战报未自动触发。')
     const ult=entry&&ultimate(entry,will,notes)
     if(ult)member.ultimate=ult
   }

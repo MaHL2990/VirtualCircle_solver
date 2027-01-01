@@ -6,17 +6,22 @@ const files=require('./static/role-files.js')
 const policy=require('./static/lineup-policy.js')
 const original=files.freeze(require('./static/role-values.js'))
 const catalog=runInNewContext(readFileSync('static/roster.js','utf8')+'\nRoleCatalog')
+const prev=files.freeze(runInNewContext(readFileSync('static/role-values.js','utf8')+'\nRoleValuesLegacy'))
+const node=(f,n)=>f.entries.flatMap(e=>e.growth).find(g=>g.id===990000000+n)
+const field=(f,n,key)=>node(f,n).args.find(a=>a.key===key)
 
-test('旧版玩家副本只迁移兼容修改，保留未修改项的新值和原始存档',()=>{
-  const prev=runInNewContext(readFileSync('static/role-values.js','utf8')+'\nRoleValuesLegacy')
+function priorFile(source){
   const legacy=structuredClone(original)
-  legacy.label=prev.label
-  legacy.version=prev.version
-  for(const e of legacy.entries)for(const g of e.growth)if(prev.args[g.id])g.args=structuredClone(prev.args[g.id])
+  legacy.label=source.label
+  legacy.version=source.version
+  for(const e of legacy.entries)for(const g of e.growth)if(source.args[g.id])g.args=structuredClone(source.args[g.id])
+  return legacy
+}
+
+test('12 月 24 日玩家副本只迁移兼容修改，保留未修改项的新值和原始存档',()=>{
+  const legacy=priorFile(prev)
   legacy.entries.push({role:90019001,style:1,growth:[]})
   assert.deepEqual(files.load(original,legacy,prev),original)
-  const node=(f,n)=>f.entries.flatMap(e=>e.growth).find(g=>g.id===990000000+n)
-  const field=(f,n,key)=>node(f,n).args.find(a=>a.key===key)
   field(legacy,11025,'damage.900110836').value=4
   field(legacy,11025,'fpDmgPerBlack').value=.5
   field(legacy,9021,'fpGuardAddPct').value=.25
@@ -39,6 +44,30 @@ test('旧版玩家副本只迁移兼容修改，保留未修改项的新值和�
   field(legacy,9021,'fpGuardAddPct').key='nPillarBlock'
   assert.throws(()=>files.load(original,legacy,prev),/不可修改/)
   assert.throws(()=>files.load(original,{...legacy,version:'unknown'},prev),/版本/)
+})
+
+test('优先读取 12 月 29 日副本，按该版默认值迁移兼容修改，弃用旧换牙期分段和带你菲上限',()=>{
+  assert.deepEqual(files.versions(prev),[prev.recent,prev])
+  const legacy=priorFile(prev.recent)
+  assert.equal(legacy.version,'0770a46c152818587c191127d5a4d4d014e93dea092888574f063d29cc3e6b4e')
+  assert.equal(field(legacy,10005,'nEatTh').value,5)
+  assert.deepEqual(files.load(original,legacy,prev),original)
+  field(legacy,7003,'damage.900078001').value=8
+  field(legacy,7003,'damage.900078002').value=7
+  field(legacy,9016,'fpMaxAddAmount').value=125
+  field(legacy,10011,'nEatTh').value=6
+  field(legacy,9021,'nPillarBlock').value=330
+  const prior=structuredClone(legacy),next=files.load(original,legacy,prev)
+  assert.deepEqual(legacy,prior)
+  for(const id of [7003,9016])assert.deepEqual(node(next,id),node(original,id))
+  assert.equal(field(next,10005,'nEatTh').value,3)
+  assert.equal(field(next,10011,'nEatTh').value,6)
+  assert.equal(field(next,9021,'nPillarBlock').value,330)
+  field(legacy,10011,'nEatTh').value=2.5
+  assert.throws(()=>files.load(original,legacy,prev),/精度/)
+  legacy.entries.push({role:90019001,style:1,growth:[]})
+  assert.throws(()=>files.load(original,legacy,prev),/结构/)
+  assert.throws(()=>files.load(original,{...prior,version:prev.version,label:prev.label},prev))
 })
 
 test('玩家文件只允许更改数值，原表、技能标识和作用对象不可改动',()=>{

@@ -2,6 +2,14 @@
 
 本记录从 [MaHL2990 维护版](https://github.com/MaHL2990/VirtualCircle_solver) 的第一次独立更新开始，按日期倒序排列。上游基线为 UtsumiEr1c3 的 [be6e9c2](https://github.com/UtsumiEr1c3/VCircle_optimizer/commit/be6e9c298fd4f026e0b9896f368948fce2ce8466)，此前的开发历史和贡献者署名保留在 [Git 提交记录](https://github.com/MaHL2990/VirtualCircle_solver/commits/be6e9c298fd4f026e0b9896f368948fce2ce8466/) 中。许可和版权说明见 [LICENSE](LICENSE) 与 [README](README.md#免责声明)。
 
+## 2027-01-01 · 四个风格的技能调整
+
+- 折原露露「大馋麂子」在对手在场角色有至少 3 层饥饿时，每次行动有 50% 概率追击吞吃。「大快朵颐」连续格挡后的追击频率和升级版连续闪避后的频率尚未公布，试算只展示单次机会。
+- 折原露露「好大哥」吞吃队友后，每层增加 25% 攻击力、最大抗压和全部对抗属性，最多 2 层。自身抗压降到 0 时，若已吞吃队友，则吐出队友释放反击，随后该队友登场。
+- 雫るる「砥牙」两级「换牙期」的强化连携直伤由攻击力的 612% 降为 200%。普通连携保持原值。
+- 永雏塔菲「至高之塔」连携上限保持 250%。我方每次被破防回复 20 点，解锁「带你菲」后敌方每次破防再回复 25 点。动态战报可逐次核对个人上限与实际回复。
+- [玩家副本](docs/guide.md#保存与切换角色数据)兼容 12 月 24 日和 29 日两版，保留同一字段的手动调整。参见[协同试算](docs/guide.md#协同评价)与[动态模拟范围](docs/battle-simulation.md#角色和卡牌范围)。
+
 ## 2026-12-29 · 实盘复核与搜索优化
 
 [操作指南](docs/guide.md) · [计分规则](docs/scoring.md) · [开发与测试](docs/development.md)

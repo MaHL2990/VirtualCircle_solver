@@ -11,11 +11,13 @@ UNAVAILABLE = {90019001}
 UNAVAILABLE_TOKENS = {19001, 19002}
 BASE_SNAPSHOT = "9eef54ddf89da4c39c5f11dbf9bbcc23d39d3070caf15766d2d46e1f3426cd4b"
 BASE_VERSION = "ff806607f530856863a7b5bfbad74d6adb7b80c468c1d06725a00c816b9ae2e0"
-LABEL = "虚环 2026-12-29 · 含屠龙单段调整"
+DECEMBER_VERSION = "0770a46c152818587c191127d5a4d4d014e93dea092888574f063d29cc3e6b4e"
+DECEMBER_LABEL = "虚环 2026-12-29 · 含屠龙单段调整"
+LABEL = "虚环 2027-01-01 · 折原露露、雫るる与永雏塔菲平衡调整"
 
 
-def apply_notices(entries):
-    """Apply both notices and the subsequent one-hit correction.
+def apply_notices(entries, *, recent=None):
+    """Apply the reviewed notices in order.
 
     Return only the old argument lists needed to validate a legacy player
     file. No disabled character data is included in the migration table.
@@ -75,7 +77,35 @@ def apply_notices(entries):
     for i in (13027, 13032):
         change(i, "fpThCnt", 6, "我方 1 号位豹复心层数门槛")
     change(13027, "damage.900138024", 2, "海豹信仰 · 基础伤害倍率")
-    return previous
+
+    # Keep the 12/29 defaults separate so edits can be compared with the
+    # correct version, including when a node is changed more than once.
+    december, previous = previous, {}
+
+    # The new notice specifies the total, not how the old two hits split it.
+    # The link divisor is a percentage, distinct from the attack multiplier.
+    for i in (7003, 7009):
+        change(i, "fpManaBasePct", 200, "连携计算基准（%）")
+        params = args(i)
+        params[:] = [a for a in params if not a.get("damage")]
+        params.append(dict(key="fpDashDamageRate", name="强化连携直伤总倍率", value=2, integer=False, ratio=True))
+
+    # 加油喵 already adds 150% to the base 100%. 带你菲 no longer overrides it.
+    args(9001).append(dict(key="nAllyBreakMana", name="我方每次被破防恢复连携（点）", value=20, integer=True))
+    change(9016, "fpMaxAddAmount", 25, "敌方每次破防恢复连携（点）",
+           key="nEnemyBreakMana", integer=True)
+    for i in (10005, 10011):
+        change(i, "nEatTh", 3, "行动时追击所需敌方饥饿层数")
+        args(i).append(dict(key="fpEatChance", name="行动时追击吞吃概率",
+                            value=0.5, integer=False, ratio=True))
+    # The cap applies to the buff, not the counters for other skills.
+    for i in (10023, 10029):
+        change(i, "fpGainRatio", 0.25, "每层攻击、最大抗压及全部对抗属性加成", ratio=True)
+        args(i).append(dict(key="nGainStackCap", name="吞吃队友增益层数上限", value=2, integer=True))
+
+    if recent is not None:
+        recent.update(version=DECEMBER_VERSION, label=DECEMBER_LABEL, args=previous, excluded=[])
+    return previous | december
 
 
 def token_changes(entries):
