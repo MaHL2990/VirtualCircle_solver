@@ -42,6 +42,14 @@ def trim(d, result):
     return result
 
 
+def _plan_rank(mode, result, value=None):
+    """与求解目标同序。仅配队偏好在总星相同时优先激活更多种特性。"""
+    if value is None:
+        value = result["values"][mode]
+    traits = result["metrics"]["traits"] if mode == "team" else 0
+    return value, result["total"], traits, -len(result["unlock"]), *trade_rank(result)
+
+
 def score_floors(d):
     if d["mode"] != "mix":
         return {}
@@ -102,17 +110,18 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
         pool_results.append(best)
 
     market = bool(d.get("shop"))
+    keep_layouts = key in ("star", "team") or (not mixing and d.get("plans", 1) > 1)
 
     def rank(r):
         if not r:
-            return (float("-inf"),) if market else float("-inf")
+            return (float("-inf"),)
         if key == "star":
             value = 37 * r["total"] - len(r["unlock"])
         elif mixing:
             value = mix_value(r, reference, floors)
         else:
             value = r["values"][key]
-        return (value, r["total"], -len(r["unlock"]), *trade_rank(r)) if market else value
+        return _plan_rank(key, r, value) if market or key == "team" else (value,)
 
     # 部分试摆先向特殊格集中的位置扩展，剩余试摆保留随机性。
     anchors = []
@@ -219,9 +228,10 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                 layout, current = trial, result
             if not best or (rank(result), result["total"]) > (rank(best), best["total"]):
                 best = result
-        if (key == "star" or (not mixing and d.get("plans", 1) > 1)) and current:
+        if keep_layouts and current:
             pool_results.append(current)
-    if pool_results and (deadline is None or time.perf_counter() < deadline):
+    improve = bool(pool_results) and (deadline is None or time.perf_counter() < deadline)
+    if improve:
         # 对领先的不同布阵逐对换卡，让短时搜索也能利用已解锁的特殊格。
         leaders = []
         visited = set()
@@ -259,8 +269,14 @@ def seed(d, pool_results, floors, *, rng=None, deadline=None):
                         candidate = r
                 if before is candidate:
                     break
-            if key == "star" or (not mixing and d.get("plans", 1) > 1):
+            if keep_layouts:
                 pool_results.append(candidate)
+    if key == "team" and pool_results:
+        # 试摆会先用满解锁额度。换卡结束后再删掉多开的空格，按实际需要比较。
+        for candidate in pool_results:
+            trim(d, candidate)
+        return max(pool_results, key=rank)
+    if improve:
         best = max(pool_results, key=rank)
     return trim(d, best) if best else None
 
@@ -538,12 +554,8 @@ def with_plans(d, primary, candidates):
             break
         consider(*layout(candidate))
 
-    def metrics(t):
-        return t["values"][mode], offense(d, t), t["metrics"]["pressure"], deputy_attack(d, t)
-
     def rank(t):
-        value, attack, pressure, deputy = metrics(t)
-        return value, t["total"], -len(t["unlock"]), *trade_rank(t), attack, deputy, pressure
+        return _plan_rank(mode, t), offense(d, t), deputy_attack(d, t), t["metrics"]["pressure"]
 
     def attack_rank(t):
         return offense(d, t), deputy_attack(d, t), *rank(t)
@@ -601,7 +613,7 @@ def with_plans(d, primary, candidates):
         for key in ("timing", "method", "provenMetrics", "bound", "fallback"):
             if key in primary:
                 winner[key] = primary[key]
-        winner["optimal"] = primary["optimal"] and rank(winner)[:5] == rank(primary)[:5]
+        winner["optimal"] = primary["optimal"] and _plan_rank(mode, winner) == _plan_rank(mode, primary)
 
     results = []
     for direction, objective in objectives:
@@ -648,7 +660,7 @@ def _solve_browser(d):
 
     def rank(a):
         value = mix_value(a, limits, floors) if mode == "mix" else a["values"][mode]
-        return value, a["total"], -len(a["unlock"]), *trade_rank(a)
+        return _plan_rank(mode, a, value)
 
     while time.perf_counter() < deadline:
         batch = []
@@ -701,7 +713,9 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
             return result
     if progress:
         progress(dict(phase="seed"))
-    mixing = d["mode"] == "mix"
+    mode = d["mode"]
+    mixing = mode == "mix"
+    prefer_traits = mode == "team"
     floors = score_floors(d)
     initial = seed(d, candidates, floors) if fixed is None else None
     model_start = time.perf_counter()
@@ -714,12 +728,13 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
     space = len(open_cells(d)) + min(d["budget"], sum(t in "SL" for t in grid))
     slots = min(sum(n for n, _ in stock.values()), max(0, space - 4 * (required_count or 1)))
     limits_by_mode, hit_limits, max_hits = metric_bounds(d, stock, slots, max_star)
-    if d["mode"] == "team":
+    if prefer_traits:
         limits_by_mode["team"] = (9999 + 8 * max_star) * 100
     multi = d.get("plans", 1) > 1 and fixed is None
     policy = d.get("strategy", {})
     lead = policy.get("lead", -1)
     if (initial and not mixing and not multi and not initial["unlock"] and not initial.get("trade", {}).get("cost")
+            and (not prefer_traits or initial["metrics"]["traits"] == limits_by_mode["traits"])
             and initial["total"] == max_star and initial["values"][d["mode"]] == limits_by_mode[d["mode"]]):
         timing["model_ms"] = round((time.perf_counter() - model_start) * 1000, 2)
         initial.update(method="bound", timing=timing, optimal=True, bound=limits_by_mode[d["mode"]],
@@ -952,9 +967,11 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
             options["team"] = team
     else:
         options = {"star": total}
-    if mixing or multi:
-        # 同名特性只计一种。多人攻防取上阵角色平均，避免多放机体直接抬高面板。
+    if mixing or prefer_traits:
+        # 同名卡的不同等级和副本共用一个激活标记。
         options["traits"] = sum(atleast(sum(v)) for v in active.values())
+    if mixing or multi:
+        # 多人攻防取上阵角色平均，避免多放机体直接抬高面板。
         count_units = required_count or m.new_int_var(1, min(len(people), MAX_LINEUP), "")
         if not required_count:
             m.add(count_units == sum(used))
@@ -1043,13 +1060,21 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
             or (d.get("shop") and read(cost) != result["trade"]["cost"])
             or any(read(stars[p]) != c["star"] for p, c in result["cards"].items())
             or (mixing and any(read(options[k]) != v for k, v in result["metrics"].items()))
+            or (prefer_traits and read(options["traits"]) != result["metrics"]["traits"])
             or (multi and (read(options["pressure"]) != result["metrics"]["pressure"]
                            or read(options["leadAttack" if lead >= 0 else "attack"]) != offense(d, result)))
         ):
             raise RuntimeError("Independent evaluation failed")
         return result, status == cp_model.OPTIMAL
 
-    tie = 37 * (max_star + 1)
+    # 盘面最多解锁 36 格。低一层的最大差距始终小于高一层的 1 个单位。
+    trait_limit = limits_by_mode["traits"] if prefer_traits else 0
+    star_step = 37 * (trait_limit + 1)
+    tie = star_step * (max_star + 1)
+
+    def objective(value, stars, traits, unlocks):
+        return value * tie + stars * star_step + (traits * 37 if prefer_traits else 0) - unlocks
+
     exact = True
     deadline = time.perf_counter() + d["seconds"]
 
@@ -1108,8 +1133,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
         # 五项基准全为零时综合分为零，总星仍作为独立的次级目标。
         target = sum(terms) if terms else m.new_int_var(0, 0, "")
         await specialties()
-        leader = max(candidates, key=lambda a: (mix_value(a, reference, floors), a["total"],
-                     -len(a["unlock"]), *trade_rank(a)), default=None)
+        leader = max(candidates, key=lambda a: _plan_rank(mode, a, mix_value(a, reference, floors)), default=None)
         lower = mix_value(leader, reference, floors) if leader else -1
         if lower >= 0:
             m.add(target >= lower)
@@ -1117,7 +1141,7 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
                 apply_hint(leader)
         timing["model_ms"] += (time.perf_counter() - model_start) * 1000
         r, ok = await search(
-            target * tie + total * 37 - sum(extra.values()),
+            objective(target, total, 0, sum(extra.values())),
             deadline - time.perf_counter(),
             "mix",
             constrained=bool(floors),
@@ -1129,45 +1153,42 @@ async def _solve_shared(d, cp_model, workers, fixed, variants, progress, candida
         exact &= ok and (reference == limits or fixed is not None)
 
         def rank(a):
-            return (mix_value(a, limits, floors), a["total"], -len(a["unlock"]), *trade_rank(a))
+            return _plan_rank(mode, a, mix_value(a, limits, floors))
 
         result = max(candidates, key=rank)
         finish_mix(result, limits, floors)
         bound = None
     else:
-        target = options[d["mode"]]
+        target = options[mode]
+        primary_goal = objective(target, total, options.get("traits", 0), sum(extra.values()))
         await specialties()
         if multi and candidates:
-            initial = max(candidates, key=lambda a: (a["values"][d["mode"]], a["total"],
-                                                     -len(a["unlock"]), *trade_rank(a)))
+            initial = max(candidates, key=lambda a: _plan_rank(mode, a))
             apply_hint(initial)
         if initial:
             model_start = time.perf_counter()
-            m.add(
-                target * tie + total * 37 - sum(extra.values())
-                >= initial["values"][d["mode"]] * tie + initial["total"] * 37 - len(initial["unlock"])
-            )
+            m.add(primary_goal >= objective(initial["values"][mode], initial["total"],
+                                            initial["metrics"]["traits"], len(initial["unlock"])))
             timing["model_ms"] += (time.perf_counter() - model_start) * 1000
-        r, exact = await search(target * tie + total * 37 - sum(extra.values()), deadline - time.perf_counter(), "primary")
+        r, exact = await search(primary_goal, deadline - time.perf_counter(), "primary")
         result = r or initial
-        if r and initial and d.get("shop"):
-            signature = lambda a: (a["values"][d["mode"]], a["total"], -len(a["unlock"]))
-            if signature(initial) == signature(r) and trade_rank(initial) > trade_rank(r):
-                result = initial
+        if r and initial and d.get("shop") and _plan_rank(mode, initial) > _plan_rank(mode, r):
+            result = initial
         check(result, "限时内没有找到可行解，请延长搜索时间或检查条件")
         if r and solver.value(target) != result["values"][d["mode"]]:
             raise RuntimeError("Target mismatch")
         bound = limits_by_mode[d["mode"]]
         if r:
             bound = min(bound, (round(solver.best_objective_bound) + 36) // tie)
-    # 沿用原有目标、总星与解锁顺序。在剩余时间内再省 PT，避免直接放大
-    # 综合目标系数导致整数溢出。只有相同战力的方案才参与交易比较。
+    # 固定前面各层目标，在剩余时间内再省 PT，避免直接放大综合目标系数导致整数溢出。
     if fixed is None and result.get("trade", {}).get("cost"):
         spare_time = deadline - time.perf_counter()
         if r and spare_time > .03 and (not mixing or reference == limits):
             goal = sum(rating(result["metrics"], limits).values()) if mixing else result["values"][d["mode"]]
             m.add(target == goal)
             m.add(total == result["total"])
+            if prefer_traits:
+                m.add(options["traits"] == result["metrics"]["traits"])
             m.add(sum(extra.values()) == len(result["unlock"]))
             apply_hint(result)
             cheaper, economy_optimal = await search(-expense, spare_time, "expense")

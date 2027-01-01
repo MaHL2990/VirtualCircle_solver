@@ -2,6 +2,10 @@
 
 本记录从 [MaHL2990 维护版](https://github.com/MaHL2990/VirtualCircle_solver) 的第一次独立更新开始，按日期倒序排列。上游基线为 UtsumiEr1c3 的 [be6e9c2](https://github.com/UtsumiEr1c3/VCircle_optimizer/commit/be6e9c298fd4f026e0b9896f368948fce2ce8466)，此前的开发历史和贡献者署名保留在 [Git 提交记录](https://github.com/MaHL2990/VirtualCircle_solver/commits/be6e9c298fd4f026e0b9896f368948fce2ce8466/) 中。许可和版权说明见 [LICENSE](LICENSE) 与 [README](README.md#免责声明)。
 
+## 2027-01-01 · 配队偏好的特殊格选择
+
+- 偏好分和总星都相同时，优先激活更多种特性，再比较解锁次数。同名卡只算一种特性。其他计算目标的排序保持不变。
+
 ## 2027-01-01 · 四个风格的技能调整
 
 - 折原露露「大馋麂子」在对手在场角色有至少 3 层饥饿时，每次行动有 50% 概率追击吞吃。「大快朵颐」连续格挡后的追击频率和升级版连续闪避后的频率尚未公布，试算只展示单次机会。

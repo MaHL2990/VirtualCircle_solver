@@ -238,7 +238,8 @@ const Desk=(()=>{
     $('personalPct').textContent='个人加权 '+(100-policy.share)+'%'
     $('groupPct').textContent='全队偏好 '+policy.share+'%'
     $('share').style.setProperty('--share',policy.share+'%')
-    $('explain').textContent=(team?'优先属性可多选，按双倍计入均值。全队最高项按'+(policy.scope==='average'?'上阵成员加权均值':'各项峰值')+'比较。':desc[d.mode]||'')+
+    $('explain').textContent=(team?'优先属性可多选，按双倍计入均值。全队最高项按'+(policy.scope==='average'?'上阵成员加权均值':'各项峰值')+'比较。'+
+      '偏好分相同时先看总星，再选激活特性种类更多的摆法，最后选解锁更少的。':desc[d.mode]||'')+
       (smart?'智能配队将当前目标纳入均衡评分，同时比较技能和特性。':'')
     $('enableTeam').hidden=team
   }

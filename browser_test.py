@@ -13,6 +13,7 @@ from app import app
 from card_db import DB_VERSION
 from rules import CARDS, SAMPLE, WEIGHTS, rating, score
 from test_optimizer import game
+from test_team import trait_game
 
 
 def cases():
@@ -29,6 +30,7 @@ def cases():
     weighted["people"] = [dict(weighted["people"][0], weight=1, base=[0,20,0,0]),
                           dict(weighted["people"][0], weight=3, focus=["会心","闪避"], base=[0,0,50,0])]
     yield "focus", weighted
+    yield "trait-tie", dict(trait_game(), plans=3)
     three = game([0,1,2,6,7], {"钢铁意志":[1,15], "洞察要害@2":[1,25], "战歌起":[1,25]},
                  mode="team", plans=3, strategy=dict(lead=-1, highest="破招"))
     three["people"][0]["base"] = [90,0,0,0]
@@ -113,6 +115,8 @@ def verify(d, r):
 
 def log(label, name, d, r):
     verify(d, r)
+    if name == "trait-tie":
+        assert (r["values"]["team"], r["total"], r["metrics"]["traits"], r["unlock"]) == (250, 5, 2, [15])
     if name == "four":
         assert r["values"]["sum"] == 900 and {a["index"] for a in r["people"]} == {1, 2, 3}
     if d.get("plans") == 3:
@@ -241,6 +245,8 @@ def compare(url, channel):
                     assert r.get("bound") == native.get("bound"), name
                     for key in (d["mode"], "star"):
                         assert r["values"][key] == native["values"][key], name
+                    if d["mode"] == "team":
+                        assert r["metrics"]["traits"] == native["metrics"]["traits"], name
                     assert len(r["unlock"]) == len(native["unlock"]), name
                 rows[name].append(r)
             star = rows["star"][-1]
@@ -275,6 +281,10 @@ def compare(url, channel):
         r = query(page, d)
         verify(d, r)
         assert r["attempts"] == [1, 0] and r["fallback"] and not r["optimal"]
+        d = dict(inputs["trait-tie"], seconds=1)
+        r = query(page, d)
+        verify(d, r)
+        assert r["fallback"] and r["metrics"]["traits"] == 2 and r["unlock"] == [15]
         page.close()
         browser.close()
 

@@ -1,10 +1,17 @@
 """配队目标的独立算例和多方案复核。"""
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from rules import BLOCK, SAMPLE, score, validate
 from solver import solve, solve_browser, upper_stars
 from test_optimizer import game
+
+
+def trait_game():
+    # 机体只能放 B2，三个卡位都相邻。C1 是已开特殊格，A2 是普通格，D3 需要解锁。
+    return game([], {"会心一击": [1, 1], "心眼": [1, 1]}, mode="team", budget=1,
+                grid="XXTXXX" "OOOXXX" "XOOSXX" + "X" * 18)
 
 
 class TestTeam(unittest.TestCase):
@@ -55,6 +62,51 @@ class TestTeam(unittest.TestCase):
         d["people"][0]["base"][0] = 60
         with self.assertRaises(ValueError):
             solve(d)
+
+    def test_traits_before_unlocks(self):
+        d = trait_game()
+        for plans in (1, 3):
+            with self.subTest(plans=plans):
+                r = solve(dict(d, plans=plans))
+                self.assertTrue(r["optimal"])
+                self.assertEqual((r["values"]["team"], r["total"], r["bound"]), (250, 5, 250))
+                self.assertEqual((r["metrics"]["traits"], r["unlock"]), (2, [15]))
+        # 两个等级只算一种特性，第二张无需再开特殊格。其他模式仍优先省解锁。
+        r = solve(dict(d, stock={"会心一击": [1, 1], "会心一击@2": [1, 1]}))
+        self.assertEqual((r["metrics"]["traits"], r["unlock"]), (1, []))
+        self.assertEqual(solve(dict(d, mode="sum", plans=3))["unlock"], [])
+
+    def test_traits_do_not_override_preference_or_stars(self):
+        # 唯一的卡位在特殊格。优先闪避时，偏好更高的无特性卡胜过高星特性卡。
+        d = game([], {"逻辑走位": [1, 1], "会心一击": [1, 2]}, mode="team",
+                 grid="OOTXXX" "OOXXXX" + "X" * 24, strategy=dict(share=100, focus=["闪避"]))
+        r = solve(d)
+        self.assertEqual((r["values"]["team"], r["total"], r["metrics"]["traits"]), (160, 4, 0))
+        # 改为不相邻，两卡都不增加拼点。此时应选总星更高的无特性卡。
+        d.update(grid="OOXXXX" "OOXXXX" "XXTXXX" + "X" * 18,
+                 stock={"逻辑走位@2": [1, 2], "会心一击": [1, 1]})
+        r = solve(d)
+        self.assertEqual((r["values"]["team"], r["total"], r["metrics"]["traits"]), (0, 5, 0))
+
+    def test_trade_keeps_distinct_traits(self):
+        # 两张会心一击各 3 星，商店的心眼也为 3 星。省 PT 时应保留第二种特性。
+        d = game([], {"会心一击": [2, 3]}, mode="team", pt=120, shop={"心眼": 1},
+                 grid="XXTXXX" "XOOXXX" "XOOTXX" + "X" * 18)
+        r = solve(d)
+        self.assertEqual((r["total"], r["metrics"]["traits"], r["trade"]["cost"]), (9, 2, 120))
+
+    def test_browser_trait_tie(self):
+        # 只给回退搜索一批确定的候选，同时检查多方案复核不会换回省解锁的盘。
+        def batch(d, candidates, *args, **kwargs):
+            clock.perf_counter.return_value = d["seconds"]
+            candidates.append(score(d, {0: 7}, {2: "会心一击", 15: "心眼"}, [15]))
+            return score(d, {0: 7}, {2: "会心一击", 6: "心眼"}, [])
+
+        with patch("solver.time") as clock, patch("solver.seed", side_effect=batch):
+            for plans in (1, 3):
+                clock.perf_counter.return_value = 0
+                r = solve_browser(dict(trait_game(), plans=plans))
+                self.assertEqual((r["metrics"]["traits"], r["unlock"]), (2, [15]))
 
     def test_independent_rescore(self):
         # 只有一个卡位，三张卡分别在破招、攻击、抗压领先。
